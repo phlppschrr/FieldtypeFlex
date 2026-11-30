@@ -153,10 +153,11 @@ try {
 	$unknownTypeRaw = $rowCleanupRaw;
 	$unknownTypeRaw['blocks']['items'][] = array_replace($notice, ['id' => bin2hex(random_bytes(16)), 'type' => 'other']);
 	$write($page, $unknownTypeRaw);
+	$beforeRejectedCleanup = $snapshotAll();
 	[$code, $out] = $invoke(array_merge($exact, ['--path=blocks.notice', '--apply']));
 	$same(1, $code, 'an unrelated unknown stored type still blocks writes on its owner');
 	$same('blocks.other', $decode($out)['errors'][0]['path'], 'unrelated unknown type has its own path');
-	$same($unknownTypeRaw, $store->persisted($page, $maintenance), 'failed cleanup preserves all stored rows');
+	$same($beforeRejectedCleanup, $snapshotAll(), 'failed cleanup preserves canonical data, search, row projections and media ownership');
 	$malformed = $rowCleanupRaw;
 	$malformed['blocks']['items'][1]['values'] = ['Invalid property list'];
 	$db->prepare("UPDATE `$table` SET data=:data WHERE pages_id=:id")->execute(['data' => json_encode($malformed), 'id' => $page->id]);
@@ -177,7 +178,7 @@ try {
 	$same('Removed whole rows and their contents', $report['rowTypes'][0]['action'], 'apply reports whole rows removed');
 	$keptRows = [$rowCleanupRows['items'][0], $rowCleanupRows['items'][3]];
 	$cleaned = $store->persisted($page, $maintenance);
-	$same($keptRows, $cleaned['blocks']['items'], 'surviving rows keep their IDs, order, values and nested namesake type');
+	$sameJson(json_encode($keptRows), json_encode($store->document($page, $maintenance)->blocks->items), 'surviving rows keep their IDs, order, values and nested namesake type');
 	$same('Same name at root', $cleaned['notice'], 'a namesake property outside the selected collection survives');
 	$same([$notice], $store->persisted($second, $maintenance)['blocks']['items'], 'page-specific type definition protects saved rows');
 	$same(true, $maintenanceService->page($maintenance, 'check', $page->id)['success'], 'row cleanup updates both derived indexes');
@@ -194,7 +195,7 @@ try {
 	[$code, $out] = $invoke(array_merge($exact, ['--path=blocks.text.children.notice', '--apply']));
 	$same(0, $code, 'nested row cleanup accepts a fully qualified type path');
 	$same(1, $decode($out)['rowTypes'][0]['rows'], 'nested cleanup reports its row count');
-	$same($rows['items'][0]['values']['children'], $store->persisted($page, $maintenance)['blocks']['items'][0]['values']['children'], 'nested cleanup retains the other child row');
+	$sameJson(json_encode($rows['items'][0]['values']['children']), json_encode($store->document($page, $maintenance)->blocks->items[0]->values->children), 'nested cleanup retains the other child row');
 } finally {
 	file_put_contents($definitionPath, $definitionBeforeCleanup);
 	$maintenance->flexDefinitionFile = ''; $maintenance->flexDefinition = json_encode($definition); $maintenance->save();
