@@ -21,7 +21,7 @@ final class FlexLazy {
 	}
 
 	/** Fingerprint effective, page-aware schema settings, including inherited inputs. */
-	private static function signature(FlexFieldDefs $defs): string {
+	public static function signature(FlexFieldDefs $defs): string {
 		static $cache;
 		$cache ??= new \WeakMap();
 		if(isset($cache[$defs])) return $cache[$defs];

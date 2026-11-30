@@ -17,7 +17,7 @@ class InputfieldFlex extends Inputfield implements BridgeComponent {
 	public static function getModuleInfo() {
 		return [
 			'title'    => __('Flex'),
-			'version'  => '1.0.0-beta.7',
+			'version'  => '1.0.0-beta.8',
 			'summary'  => __('Schema-defined compound input'),
 			'requires' => ['ProcessWire>=3.0.259', 'PHP>=8.1.0', 'FieldtypeFlex'],
 		];
@@ -50,7 +50,15 @@ class InputfieldFlex extends Inputfield implements BridgeComponent {
 		// Ready Repeater items can receive their concrete type after value hydration.
 		// Bind the editor to current definitions, retaining the detached raw edits
 		// and optimistic revision rather than replacing the Page's cached value.
-		$current = new FlexValue($page, $field, $field->type->getDefinitions($field, $page), $value->rawArray());
+		$defs = $field->type->getDefinitions($field, $page);
+		$raw = $value->rawArray();
+		if($page->id && $field->id && $field->type->isPageEditRequest() && FlexLazy::signature($value->definitions()) !== FlexLazy::signature($defs)) {
+			$stored = $field->type->storage()->document($page, $field);
+			$merged = FlexEditorRows::merge(FlexStorage::encode($raw), $stored, $value->definitions());
+			$unavailable = [];
+			$raw = FlexEditorRows::editable(json_decode($merged, true, FlexPath::JSON_DEPTH, JSON_THROW_ON_ERROR), $defs, $unavailable);
+		}
+		$current = new FlexValue($page, $field, $defs, $raw);
 		$current->expectedRevision($value->expectedRevision());
 		$this->value = $value = $current;
 		if($this->flexDraft === '') {
@@ -185,6 +193,10 @@ class InputfieldFlex extends Inputfield implements BridgeComponent {
 	public function ___render() {
 		try {
 			$html = $this->inputs()->render();
+			$draft = $this->hasField->type->admin()->draft($this->flexDraft);
+			if(!empty($draft['unavailableRows'])) {
+				$this->warning(sprintf($this->_('Flex field %1$s contains rows with unavailable types (%2$s). These rows are hidden and kept when you save.'), $this->hasField->name, implode(', ', $draft['unavailableRows'])));
+			}
 			return '<input type="hidden" name="' . $this->wire()->sanitizer->entities($this->name . '__0draft') . '" value="' . $this->flexDraft . '">' . $html . '<input type="hidden" name="' . $this->wire()->sanitizer->entities($this->name . '__0complete') . '" value="' . $this->flexDraft . '">';
 		} catch(\Throwable $e) {
 			$this->reportDefinitionError($e);
@@ -252,7 +264,10 @@ class InputfieldFlex extends Inputfield implements BridgeComponent {
 		}
 		try {
 			$inputs = $this->inputs();
-			if($this->flexDraft !== '') $input = FlexLazy::prepare($this->value, $this->flexDraft, $input);
+			if($this->flexDraft !== '') {
+				FlexLazy::assertSchema($this->value, $this->flexDraft);
+				$input = FlexLazy::prepare($this->value, $this->flexDraft, $input);
+			}
 		} catch(FlexDefinitionException $error) {
 			$this->reportDefinitionError($error);
 			return $this;

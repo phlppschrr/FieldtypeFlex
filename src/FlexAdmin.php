@@ -35,7 +35,7 @@ class FlexAdmin extends Wire {
 		}
 		$token = bin2hex(random_bytes(32));
 		$raw = $value->ownerPage()->id && $value->ownerField()->id ? $this->type->storage()->persisted($value->ownerPage(), $value->ownerField()) : [];
-		$this->put($token, [
+		$draft = [
 			'format'  => self::DRAFT_FORMAT,
 			'page'    => (int) $value->ownerPage()->id,
 			'field'   => (int) $value->ownerField()->id,
@@ -46,7 +46,16 @@ class FlexAdmin extends Wire {
 			'rows'    => [],
 			'media'   => [],
 			'orders'  => [],
-		]);
+		];
+		if($this->type->isPageEditRequest()) {
+			$unavailable = [];
+			FlexEditorRows::editable($raw, $value->definitions(), $unavailable);
+			if($unavailable) {
+				$draft['unavailableRows'] = array_keys($unavailable);
+				$draft['lazySchema'] = FlexLazy::signature($value->definitions());
+			}
+		}
+		$this->put($token, $draft);
 		return $token;
 	}
 

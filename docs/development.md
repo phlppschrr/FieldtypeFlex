@@ -414,8 +414,9 @@ PHP maintenance arrays contain `fieldId`, `operation`, `paths`, `checked`,
 `afterPageId`, `lastPageId`, `complete`, `success` and `finished`.
 `pages` contains opaque preview tokens; pass the checked batch unchanged to apply.
 Errors/conflicts identify `pageId`, `path`, `message`; rename entries add `from`,
-`to` and concrete `address`. Schema paths select properties; addresses locate
-individual Row/media occurrences. `findings`/`skippedChecks` are empty for PHP
+`to` and concrete `address`. Addresses locate individual Row/media occurrences.
+CLI cleanup batch reports list matching row types in `rowTypes` with `pageId`,
+`path`, `rows` and `action`. `findings`/`skippedChecks` are empty for PHP
 rename/orphan/cleanup operations; CLI checks populate them.
 
 `complete` means the selected owner range was exhausted. `finished` additionally

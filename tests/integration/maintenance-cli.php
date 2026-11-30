@@ -112,6 +112,96 @@ $snapshotAll = static function() use ($db, $table): array {
 		$db->query('SELECT * FROM fieldtype_flex_rows ORDER BY fields_id,pages_id,set_key,row_id')->fetchAll(\PDO::FETCH_ASSOC),
 		$db->query('SELECT * FROM fieldtype_flex_assets ORDER BY asset_id')->fetchAll(\PDO::FETCH_ASSOC)];
 };
+
+// The same stored type can be removed on one owner and still defined on another.
+$rowCleanupDefinition = $definition;
+$noticeType = ['children' => ['body' => ['type' => 'text']]];
+$rowCleanupDefinition['blocks']['types']['notice'] = $noticeType;
+$rowCleanupDefinition['blocks']['types']['text']['children']['children']['types']['notice'] = $noticeType;
+$maintenance->flexDefinition = json_encode($rowCleanupDefinition); $maintenance->save();
+$notice = ['id' => bin2hex(random_bytes(16)), 'type' => 'notice', 'values' => ['body' => 'retired root body']];
+$secondNotice = array_replace($notice, ['id' => bin2hex(random_bytes(16))]);
+$nestedNotice = array_replace($notice, ['id' => bin2hex(random_bytes(16)), 'values' => ['body' => 'retained nested body']]);
+$rowCleanupRows = $many;
+$rowCleanupRows['items'][0]['values']['children'] = $rows['items'][0]['values']['children'];
+$rowCleanupRows['items'][0]['values']['children']['items'][] = $nestedNotice;
+array_splice($rowCleanupRows['items'], 1, 0, [$notice, $secondNotice]);
+$rowCleanupRaw = ['blocks' => $rowCleanupRows, 'notice' => 'Same name at root'];
+$write($page, $rowCleanupRaw);
+$write($second, ['blocks' => ['_flex' => 'rows:1', 'items' => [$notice]]]);
+$definitionBeforeCleanup = file_get_contents($definitionPath);
+unset($rowCleanupDefinition['blocks']['types']['notice']);
+file_put_contents($definitionPath, '<?php namespace ProcessWire; $defs = ' . var_export($rowCleanupDefinition, true) .
+	'; if($page->id === ' . (int) $second->id . ') $defs["blocks"]["types"]["notice"] = ' . var_export($noticeType, true) . '; return $defs;');
+$maintenance->flexDefinition = ''; $maintenance->flexDefinitionFile = basename($definitionPath); $maintenance->save();
+try {
+	$cleanupArgs = ['cleanup', $maintenance->name, '--path=blocks.notice', '--all', '--json'];
+	$beforeCleanup = $snapshotAll();
+	[$code, $out] = $invoke($cleanupArgs);
+	$same(0, $code, 'default row type cleanup previews even when the type is missing');
+	$rowReport = $decode(explode("\n", trim($out))[0])['rowTypes'];
+	$same([
+		['pageId' => (int) $page->id, 'path' => 'blocks.notice', 'rows' => 2, 'action' => 'Would remove whole rows and their contents'],
+		['pageId' => (int) $second->id, 'path' => 'blocks.notice', 'rows' => 1, 'action' => 'Retained because the type is still defined on this page'],
+	], $rowReport, 'preview identifies whole rows and counts them per owner');
+	$same($beforeCleanup, $snapshotAll(), 'row preview preserves canonical data, search, row projections and media ownership');
+
+	$exact = ['cleanup', $maintenance->name, '--page=' . $page->id];
+	[$code, $out] = $invoke(array_merge($exact, ['--path=blocks.notice.body', '--apply']));
+	$same(1, $code, 'a missing parent type cannot resolve a child path');
+	$assert(str_contains($decode($out)['errors'][0]['message'], 'Cannot resolve cleanup path'), 'unresolved path has a clear CLI error');
+	$unknownTypeRaw = $rowCleanupRaw;
+	$unknownTypeRaw['blocks']['items'][] = array_replace($notice, ['id' => bin2hex(random_bytes(16)), 'type' => 'other']);
+	$write($page, $unknownTypeRaw);
+	[$code, $out] = $invoke(array_merge($exact, ['--path=blocks.notice', '--apply']));
+	$same(1, $code, 'an unrelated unknown stored type still blocks writes on its owner');
+	$same('blocks.other', $decode($out)['errors'][0]['path'], 'unrelated unknown type has its own path');
+	$same($unknownTypeRaw, $store->persisted($page, $maintenance), 'failed cleanup preserves all stored rows');
+	$malformed = $rowCleanupRaw;
+	$malformed['blocks']['items'][1]['values'] = ['Invalid property list'];
+	$db->prepare("UPDATE `$table` SET data=:data WHERE pages_id=:id")->execute(['data' => json_encode($malformed), 'id' => $page->id]);
+	[$code, $out] = $invoke(array_merge($exact, ['--path=blocks.notice', '--apply']));
+	$same(1, $code, 'a malformed selected row still blocks writes on its owner');
+	$same('Invalid stored row envelope', $decode($out)['errors'][0]['message'], 'malformed selected row is reported');
+	$write($page, $rowCleanupRaw);
+
+	if(interface_exists(CliModule::class)) {
+		$native = $nativeCli(array_merge($cleanupArgs, ['--apply']));
+		$code = $native['status']; $out = $native['out'];
+	} else {
+		[$code, $out] = $invoke(array_merge($cleanupArgs, ['--apply']));
+	}
+	$same(0, $code, 'row type cleanup applies after removal from the definition');
+	$report = $decode(explode("\n", trim($out))[0]);
+	$same(1, $report['changed'], 'only the owner with an undefined type changed');
+	$same('Removed whole rows and their contents', $report['rowTypes'][0]['action'], 'apply reports whole rows removed');
+	$keptRows = [$rowCleanupRows['items'][0], $rowCleanupRows['items'][3]];
+	$cleaned = $store->persisted($page, $maintenance);
+	$same($keptRows, $cleaned['blocks']['items'], 'surviving rows keep their IDs, order, values and nested namesake type');
+	$same('Same name at root', $cleaned['notice'], 'a namesake property outside the selected collection survives');
+	$same([$notice], $store->persisted($second, $maintenance)['blocks']['items'], 'page-specific type definition protects saved rows');
+	$same(true, $maintenanceService->page($maintenance, 'check', $page->id)['success'], 'row cleanup updates both derived indexes');
+	$loaded = $wire->pages->getFresh($page->id)->getUnformatted($maintenance->name);
+	$same([$keptRows[0]['id'], $keptRows[1]['id']], array_column($loaded->rawArray()['blocks']['items'], 'id'), 'cleaned field hydrates again');
+	[$code] = $invoke(array_merge($exact, ['--path=blocks.text.obsolete', '--apply']));
+	$same(0, $code, 'typed property cleanup still succeeds');
+	$cleaned = $store->persisted($page, $maintenance);
+	$same(array_column($keptRows, 'id'), array_column($cleaned['blocks']['items'], 'id'), 'property cleanup keeps rows and removes only the selected property');
+	$assert(!isset($cleaned['blocks']['items'][0]['values']['obsolete']), 'typed orphan property was removed');
+
+	unset($rowCleanupDefinition['blocks']['types']['text']['children']['children']['types']['notice']);
+	file_put_contents($definitionPath, '<?php namespace ProcessWire; return ' . var_export($rowCleanupDefinition, true) . ';');
+	[$code, $out] = $invoke(array_merge($exact, ['--path=blocks.text.children.notice', '--apply']));
+	$same(0, $code, 'nested row cleanup accepts a fully qualified type path');
+	$same(1, $decode($out)['rowTypes'][0]['rows'], 'nested cleanup reports its row count');
+	$same($rows['items'][0]['values']['children'], $store->persisted($page, $maintenance)['blocks']['items'][0]['values']['children'], 'nested cleanup retains the other child row');
+} finally {
+	file_put_contents($definitionPath, $definitionBeforeCleanup);
+	$maintenance->flexDefinitionFile = ''; $maintenance->flexDefinition = json_encode($definition); $maintenance->save();
+	$write($page, $afterCleanup);
+	$write($second, ['heading' => 'Safe']);
+}
+
 // JSON object member order can change in storage; flat search text has no property boundaries.
 $searchBefore = $db->query("SELECT search FROM `$table` WHERE pages_id=" . (int) $page->id)->fetchColumn();
 $terms = explode(' ', $searchBefore);
@@ -219,6 +309,24 @@ $same(0, $code, 'exact CLI cleanup removes selected media property');
 $retained = $store->persisted($page, $assetField);
 $assert(!isset($retained['photo']) && $retained['file']['items'][0]['id'] === $rootAsset && is_file($rootPath), 'exact media cleanup preserves unselected ownership and original');
 
+$withRows = json_decode($assetField->flexDefinition, true, 512, JSON_THROW_ON_ERROR);
+$withRows['blocks'] = ['type' => 'rows', 'types' => [
+	'text' => ['children' => ['body' => ['type' => 'text']]],
+	'notice' => ['children' => ['file' => $withRows['file']]],
+]];
+$assetField->flexDefinition = json_encode($withRows); $assetField->save();
+$mediaOwner = $wire->pages->getFresh($page->id); $mediaOwner->of(false);
+$mediaRow = $mediaOwner->{$assetField->name}->blocks->addRow('notice');
+$mediaRow->file->add($fixture); $mediaOwner->save($assetField->name);
+$removedAsset = $mediaRow->file->first()->assetId();
+unset($withRows['blocks']['types']['notice']);
+$assetField->flexDefinition = json_encode($withRows); $assetField->save();
+[$code] = $invoke(['cleanup', $assetField->name, '--page=' . $page->id, '--path=blocks.notice', '--apply']);
+$same(0, $code, 'row cleanup applies with an owned file');
+$same('pending_delete', $type->media()->asset($removedAsset, true)['state'], 'removed row media enters the normal cleanup lifecycle');
+$same('committed', $type->media()->asset($rootAsset, true)['state'], 'retained media keeps its ownership');
+$assert(is_file($rootPath), 'retained media keeps its original file');
+
 $hook = $wire->addHookAfter('PagefilesManager::path', static function(HookEvent $event): void {});
 try {
 	[$code, $out] = $invoke(['check', $assetField->name, '--page=' . $page->id, '--json']);
@@ -262,7 +370,7 @@ if(interface_exists(CliModule::class)) {
 $api = file_get_contents(dirname(__DIR__, 2) . '/API.md');
 $same(1, preg_match('/^### Native CLI[^\n]*\n(.*?)(?=^#{1,3} |\z)/ms', $api, $chapter), 'published native CLI chapter is found');
 preg_match_all('/^php index\.php flex (.+)$/m', $chapter[1], $examples);
-$same(9, count($examples[1]), 'all published CLI examples are exercised');
+$same(10, count($examples[1]), 'all published CLI examples are exercised');
 foreach($examples[1] as $example) {
 	$args = explode(' ', str_replace(['content', '1234'], [$maintenance->name, (string) $page->id], $example));
 	[$code] = $invoke($args);
