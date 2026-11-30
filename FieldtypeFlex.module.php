@@ -18,6 +18,7 @@ require_once __DIR__ . '/src/FlexRowTitle.php';
 require_once __DIR__ . '/src/FlexMaintenanceAdmin.php';
 require_once __DIR__ . '/src/FlexQuery.php';
 require_once __DIR__ . '/src/FlexAdmin.php';
+require_once __DIR__ . '/src/FlexEditorRows.php';
 require_once __DIR__ . '/src/FlexClipboard.php';
 require_once __DIR__ . '/InputfieldFlexRows.module.php';
 require_once __DIR__ . '/src/FlexMedia.php';
@@ -934,10 +935,10 @@ class FieldtypeFlex extends Fieldtype implements ConfigurableModule, FieldtypeHa
 				throw new WireException($this->_('Stored Flex data must be a JSON object'));
 			}
 		}
-		return $this->hydratePageValue($page, $field, $value, false);
+		return $this->hydratePageValue($page, $field, $value, false, $this->isPageEditRequest());
 	}
 
-	private function hydratePageValue(Page $page, Field $field, $value, bool $checkMax) {
+	private function hydratePageValue(Page $page, Field $field, $value, bool $checkMax, bool $editorRead = false) {
 		if($value instanceof FlexInvalidValue) {
 			if($value->belongsTo($page, $field) && $this->isPageEditRequest()) {
 				return $value;
@@ -957,7 +958,19 @@ class FieldtypeFlex extends Fieldtype implements ConfigurableModule, FieldtypeHa
 			throw new WireException($this->_('Flex page values must be arrays or FlexValue objects'));
 		}
 		try {
-			$result = new FlexValue($page, $field, $this->getDefinitions($field, $page), $value);
+			$defs = $this->getDefinitions($field, $page);
+			$editable = $value;
+			if($editorRead) {
+				$unavailable = [];
+				$editable = FlexEditorRows::editable($value, $defs, $unavailable);
+				if($unavailable) {
+					foreach(FlexPath::rows($value) as $entry) {
+						$values = $entry['row']['values'];
+						if($values && array_is_list($values)) throw new WireException('Invalid stored Flex row values');
+					}
+				}
+			}
+			$result = new FlexValue($page, $field, $defs, $editable);
 			if($checkMax && !$page->get('_cloning') instanceof Page) {
 				$previous = $page->data($field->name);
 				$result->checkMaxLimits($previous instanceof FlexValue ? $previous : null);
@@ -989,9 +1002,18 @@ class FieldtypeFlex extends Fieldtype implements ConfigurableModule, FieldtypeHa
 		$current->validateTree();
 		FlexTableSort::apply($current);
 		$raw = FlexMarkup::sleep($page, $field, $current->definitions(), $current->rawArray());
+		$data = FlexStorage::encode($raw);
+		if($this->isPageEditRequest() && $page->id && $field->id) {
+			$stored = $this->storage()->document($page, $field, $this->wire()->database->inTransaction());
+			$merged = FlexEditorRows::merge($data, $stored, $value->definitions());
+			if($merged !== $data) {
+				$data = $merged;
+				$raw = json_decode($data, true, FlexPath::JSON_DEPTH, JSON_THROW_ON_ERROR);
+			}
+		}
 		FlexPath::validate($raw, $field);
 		return [
-			'data'   => FlexStorage::encode($raw),
+			'data'   => $data,
 			'search' => FlexStorage::search($raw),
 		];
 	}

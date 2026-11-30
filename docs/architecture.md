@@ -203,19 +203,27 @@ with native collapsedHidden/Locked Inputfield presentation states for role/Page
 context differences. Dynamic omission remains possible, but undermines reliable
 orphan classification. Frontend rendering remains application responsibility.
 
+Page Edit builds its editable value from the types available in the current
+definition and warns about unavailable stored types. Saves merge those stored
+rows into surviving collections under the field-row lock, before deriving search
+and syncing media. Drafts that omit unavailable rows are bound to their schema so
+a restored type cannot be mistaken for an editor deletion.
+
 `FlexMaintenance` traverses persisted canonical JSON before hydration, with the
 owning Page's current schema. API methods, native CliModule and superuser field
 configuration adapters share this single transformation/persistence path. Typed
 schema paths identify selectable properties; concrete row-ID addresses identify
-occurrences and media owners. Missing/invalid schemas and unknown row types are
-errors, never reasons to erase data. Rename sources are excluded from orphan
-selection; wholly removed subtrees are selectable units.
+occurrences and media owners. CLI cleanup can explicitly select an undefined
+type beneath a known row collection and remove its whole stored subtree.
+Missing or invalid schemas and other unknown row types remain errors. Rename
+sources are excluded from orphan selection; wholly removed properties are
+selectable subtrees.
 
 Maintenance batches query the field table directly by owner ID so access/status
 filters and Repeater visibility cannot silently omit records. Preview tokens bind
 raw data revisions and recursive schema membership/kind/rename decisions. Apply
 locks and rereads each field row, re-evaluates definitions and rejects changed
-preview foundations. Only selected raw keys move/disappear: no FlexValue hydration,
+preview foundations. Only selected keys or rows move/disappear: no FlexValue hydration,
 normalization or default insertion runs. Each changed field updates canonical JSON,
 whole-field search, row projection and media ownership under the existing transaction
 or savepoint. Removed media enters the normal pending-delete lifecycle; physical

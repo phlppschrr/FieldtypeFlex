@@ -17,7 +17,7 @@ final class FlexMaintenance extends Wire {
 	}
 
 	/** Read the field table directly: no PageFinder status, access or Repeater exclusions. */
-	public function scan(Field $field, string $operation, int $after, int $limit): array {
+	public function scan(Field $field, string $operation, int $after, int $limit, array $paths = []): array {
 		$this->validate($field, $after, $limit);
 		$table = $this->wire()->database->escapeTable($field->table);
 		$q = $this->wire()->database->prepare("SELECT pages_id FROM `$table` WHERE pages_id>:after ORDER BY pages_id LIMIT " . ($limit + 1));
@@ -25,18 +25,18 @@ final class FlexMaintenance extends Wire {
 		$ids = array_map('intval', $q->fetchAll(\PDO::FETCH_COLUMN));
 		$complete = count($ids) <= $limit;
 		$ids = array_slice($ids, 0, $limit);
-		return $this->batch($field, $operation, [], $ids, [], false, $after, $complete);
+		return $this->batch($field, $operation, $paths, $ids, [], false, $after, $complete, $operation === 'cleanup');
 	}
 
 	/** Exact selection shares the batch transformer; absent storage is a regular empty result. */
-	public function page(Field $field, string $operation, int $id): array {
+	public function page(Field $field, string $operation, int $id, array $paths = []): array {
 		$this->validate($field, 0, 1);
 		$this->owner($field, $id);
 		$table = $this->wire()->database->escapeTable($field->table);
 		$q = $this->wire()->database->prepare("SELECT pages_id FROM `$table` WHERE pages_id=:id");
 		$q->execute(['id' => $id]);
 		$stored = $q->fetchColumn() !== false;
-		return $this->batch($field, $operation, [], $stored ? [$id] : [], [], false, 0, true)
+		return $this->batch($field, $operation, $paths, $stored ? [$id] : [], [], false, 0, true, $operation === 'cleanup')
 			+ ['pageId' => $id, 'stored' => $stored];
 	}
 
@@ -49,7 +49,7 @@ final class FlexMaintenance extends Wire {
 	}
 
 	/** Apply only the pages and revisions represented by a bounded preview. */
-	public function apply(Field $field, string $operation, array $paths, array $preview, bool $apply = true): array {
+	public function apply(Field $field, string $operation, array $paths, array $preview, bool $apply = true, bool $resolveRowTypes = false): array {
 		$ids = array_keys($preview['pages'] ?? []);
 		$this->validate($field, (int) ($preview['afterPageId'] ?? -1), max(1, count($ids)));
 		if((int) ($preview['fieldId'] ?? 0) !== (int) $field->id ||
@@ -71,7 +71,7 @@ final class FlexMaintenance extends Wire {
 		}
 		sort($ids, SORT_NUMERIC);
 		$result = $this->batch($field, $operation, $paths, $ids, $preview['pages'], $apply,
-			(int) $preview['afterPageId'], (bool) ($preview['complete'] ?? false));
+			(int) $preview['afterPageId'], (bool) ($preview['complete'] ?? false), $resolveRowTypes);
 		foreach(['errors', 'conflicts', 'retryPageIds'] as $key) $result[$key] = array_merge($preview[$key] ?? [], $result[$key]);
 		// Preview failures are still examined owners, even though they cannot enter apply.
 		$result['checked'] = max($result['checked'], (int) ($preview['checked'] ?? 0));
@@ -82,7 +82,7 @@ final class FlexMaintenance extends Wire {
 		return $result;
 	}
 
-	private function batch(Field $field, string $operation, array $paths, array $ids, array $expected, bool $apply, int $after, bool $complete): array {
+	private function batch(Field $field, string $operation, array $paths, array $ids, array $expected, bool $apply, int $after, bool $complete, bool $resolveRowTypes): array {
 		$result = [
 			'fieldId' => (int) $field->id, 'operation' => $operation, 'paths' => $paths,
 			'checked' => 0, 'changed' => 0, 'unchanged' => 0, 'wouldChange' => 0,
@@ -90,6 +90,7 @@ final class FlexMaintenance extends Wire {
 			'findings' => [], 'skippedChecks' => [],
 			'afterPageId' => $after, 'lastPageId' => $after, 'retryPageIds' => [], 'complete' => $complete,
 		];
+		if($resolveRowTypes) $result['rowTypes'] = [];
 		$store = $this->type->storage();
 		foreach($ids as $id) {
 			$id = (int) $id;
@@ -97,7 +98,8 @@ final class FlexMaintenance extends Wire {
 			$result['lastPageId'] = $id;
 			try {
 				$stage = 'owner';
-				$process = function() use ($field, $operation, $paths, $id, $expected, $apply, $store, &$result, &$stage): void {
+				$rowTypes = [];
+				$process = function() use ($field, $operation, $paths, $id, $expected, $apply, $store, $resolveRowTypes, &$result, &$stage, &$rowTypes): void {
 					$page = $this->owner($field, $id);
 					$stage = 'canonical_json';
 					$document = $store->document($page, $field, $apply);
@@ -120,7 +122,9 @@ final class FlexMaintenance extends Wire {
 					}
 					$issues = []; $orphans = []; $renames = [];
 					$stage = 'schema_data';
-					$next = $this->walk($raw, $document, $defs, '', '', '', '', $operation, $paths, $issues, $orphans, $renames);
+					if($resolveRowTypes) $rowTypes = $this->resolveCleanupPaths($paths, $schema, $issues);
+					$propertyPaths = array_diff($paths, array_keys($rowTypes));
+					$next = $this->walk($raw, $document, $defs, '', '', '', '', $operation, $propertyPaths, $issues, $orphans, $renames, $rowTypes);
 					if($operation === 'check') {
 						$inspection = new FlexInspection($this->type);
 						foreach($issues as $issue) {
@@ -163,7 +167,7 @@ final class FlexMaintenance extends Wire {
 							FlexPath::validate($next, $field);
 							$table = $this->wire()->database->escapeTable($field->table);
 							$q = $this->wire()->database->prepare("UPDATE `$table` SET data=:data,search=:search WHERE pages_id=:page");
-							$document = $this->transformDocument($document, $operation, $paths, $renames, $orphans);
+							$document = $this->transformDocument($document, $operation, $propertyPaths, $renames, $orphans);
 							$q->execute(['data' => json_encode($document, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR, FlexPath::JSON_DEPTH), 'search' => FlexStorage::search($next), 'page' => $id]);
 							$store->projectRows($page, $field, $next);
 							$this->type->media()->sync($page, $field, $next);
@@ -179,6 +183,13 @@ final class FlexMaintenance extends Wire {
 					$result['changed'] += $result['wouldChange'] - $before;
 				} else {
 					$process();
+				}
+				if(!isset($result['pages'][$id])) continue;
+				foreach($rowTypes as $path => $selection) {
+					if(!$selection['rows']) continue;
+					$result['rowTypes'][] = ['pageId' => $id, 'path' => $path, 'rows' => $selection['rows'],
+						'action' => $selection['defined'] ? 'Retained because the type is still defined on this page'
+							: ($apply ? 'Removed whole rows and their contents' : 'Would remove whole rows and their contents')];
 				}
 			} catch(\Throwable $error) {
 				if($operation === 'check') {
@@ -261,7 +272,35 @@ final class FlexMaintenance extends Wire {
 		return $schema;
 	}
 
-	private function walk(array $raw, \stdClass $document, FlexFieldDefs $defs, string $schema, string $address, string $storedSchema, string $storedAddress, string $operation, array $paths, array &$issues, array &$orphans, array &$renames, array $containers = []): array {
+	/** A collection consumes a type segment before the path can enter its properties. */
+	private function resolveCleanupPaths(array $paths, array $schema, array &$issues): array {
+		$rowTypes = [];
+		foreach($paths as $path) {
+			$scope = $schema;
+			$segments = explode('.', $path);
+			$last = count($segments) - 1;
+			for($i = 0; $i < $last; ++$i) {
+				$property = $scope[$segments[$i]] ?? [];
+				$scope = $property['schema'] ?? $property['customFields'] ?? null;
+				if(($property['kind'] ?? '') === 'rows') {
+					$type = $segments[++$i];
+					$types = $property['types'] ?? [];
+					if($i === $last && preg_match('/^[a-z][a-z0-9_]{0,63}$/D', $type) && $type !== 'count') {
+						$rowTypes[$path] = ['defined' => isset($types[$type]), 'rows' => 0];
+						break;
+					}
+					$scope = $i < $last ? ($types[$type] ?? null) : null;
+				}
+				if($scope !== null) continue;
+				$issues[] = ['kind' => 'errors', 'category' => 'cleanup_path', 'path' => $path,
+					'message' => 'Cannot resolve cleanup path. Use a property or a row type under a known collection, and include each parent row type.'];
+				break;
+			}
+		}
+		return $rowTypes;
+	}
+
+	private function walk(array $raw, \stdClass $document, FlexFieldDefs $defs, string $schema, string $address, string $storedSchema, string $storedAddress, string $operation, array $paths, array &$issues, array &$orphans, array &$renames, array &$rowTypes, array $containers = []): array {
 		$properties = $defs->properties();
 		$sources = [];
 		$storedNames = [];
@@ -303,14 +342,14 @@ final class FlexMaintenance extends Wire {
 					if(!array_key_exists('values', $meta)) continue;
 					$metadataDocument = $document->{$storedName}->items[$ordinal]->values ?? null;
 					if(!$metadataDocument instanceof \stdClass) throw new WireException('Stored custom metadata must be a JSON object');
-					$meta['values'] = $this->walk($meta['values'], $metadataDocument, $def['customFields'], "$path.", "$patchLocation.{$meta['id']}.", "$storedSchema$storedName.", "$location.{$meta['id']}.", $operation, $paths, $issues, $orphans, $renames, array_merge($containers, [['property' => $name, 'id' => $meta['id'], 'kind' => 'media']]));
+					$meta['values'] = $this->walk($meta['values'], $metadataDocument, $def['customFields'], "$path.", "$patchLocation.{$meta['id']}.", "$storedSchema$storedName.", "$location.{$meta['id']}.", $operation, $paths, $issues, $orphans, $renames, $rowTypes, array_merge($containers, [['property' => $name, 'id' => $meta['id'], 'kind' => 'media']]));
 				}
 				unset($meta);
 			}
 			if($def['kind'] === 'object') {
 				$childDocument = $document->{$storedName}->values ?? null;
 				if(($value['_flex'] ?? '') !== FlexStorage::OBJECT_FORMAT || !$childDocument instanceof \stdClass) throw new WireException(__('Invalid stored object envelope'));
-				$value['values'] = $this->walk($value['values'], $childDocument, $def['schema'], "$path.", "$patchLocation.", "$storedSchema$storedName.", "$location.", $operation, $paths, $issues, $orphans, $renames, array_merge($containers, [['property' => $name, 'kind' => 'object']]));
+				$value['values'] = $this->walk($value['values'], $childDocument, $def['schema'], "$path.", "$patchLocation.", "$storedSchema$storedName.", "$location.", $operation, $paths, $issues, $orphans, $renames, $rowTypes, array_merge($containers, [['property' => $name, 'kind' => 'object']]));
 			}
 			if($def['kind'] !== 'rows') continue;
 			if(!is_array($value) || ($value['_flex'] ?? '') !== FlexStorage::ROWS_FORMAT) {
@@ -318,16 +357,34 @@ final class FlexMaintenance extends Wire {
 				continue;
 			}
 			$documentRows = (array) $document->{$storedName}->items;
+			$removed = false;
 			foreach($value['items'] as $ordinal => &$row) {
 				$rowType = $row['type'];
+				$typePath = "$path.$rowType";
+				if($row['values'] && array_is_list($row['values'])) {
+					$issues[] = ['kind' => 'errors', 'path' => $typePath, 'address' => "$location.{$row['id']}", 'message' => 'Invalid stored row envelope'];
+					continue;
+				}
+				if(isset($rowTypes[$typePath])) {
+					++$rowTypes[$typePath]['rows'];
+					if(!$rowTypes[$typePath]['defined']) {
+						unset($value['items'][$ordinal], $documentRows[$ordinal]);
+						$removed = true;
+						continue;
+					}
+				}
 				if(!isset($def['types'][$rowType])) {
-					$issues[] = ['kind' => 'errors', 'path' => "$path.$rowType", 'address' => "$location.{$row['id']}", 'message' => 'Unknown stored row type; retained'];
+					$issues[] = ['kind' => 'errors', 'path' => $typePath, 'address' => "$location.{$row['id']}", 'message' => 'Unknown stored row type; retained'];
 					continue;
 				}
 				$rowDocument = (object) $documentRows[$ordinal]->values;
-				$row['values'] = $this->walk($row['values'], $rowDocument, $def['types'][$rowType]['schema'], "$path.$rowType.", "$patchLocation.{$row['id']}.", "$storedSchema$storedName.$rowType.", "$location.{$row['id']}.", $operation, $paths, $issues, $orphans, $renames, array_merge($containers, [['property' => $name, 'id' => $row['id'], 'kind' => 'rows']]));
+				$row['values'] = $this->walk($row['values'], $rowDocument, $def['types'][$rowType]['schema'], "$typePath.", "$patchLocation.{$row['id']}.", "$storedSchema$storedName.$rowType.", "$location.{$row['id']}.", $operation, $paths, $issues, $orphans, $renames, $rowTypes, array_merge($containers, [['property' => $name, 'id' => $row['id'], 'kind' => 'rows']]));
 			}
 			unset($row);
+			if($removed) {
+				$value['items'] = array_values($value['items']);
+				$document->{$storedName}->items = array_values($documentRows);
+			}
 		}
 		unset($value);
 		return $raw;

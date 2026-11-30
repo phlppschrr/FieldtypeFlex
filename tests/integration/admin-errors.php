@@ -33,6 +33,75 @@ try {
 } finally {
 	$wire->set('process', $previousProcess);
 }
+$notice = ['children' => ['caption' => ['type' => 'text'], 'file' => ['type' => 'file', 'extensions' => 'txt']]];
+$collection = ['type' => 'rows', 'rowCollapse' => 3, 'types' => [
+	'text' => ['children' => ['caption' => ['type' => 'text']]],
+	'notice' => $notice,
+]];
+$retiredSchema = ['blocks' => $collection];
+$retiredSchema['blocks']['types']['text']['children']['children'] = $collection;
+$retiredField = $createField('flex_retired_row_editor', $retiredSchema);
+$retiredName = $retiredField->name;
+$owner = $wire->pages->getFresh($id);
+$owner->of(false);
+$initial = $owner->getUnformatted($retiredName);
+$first = $initial->blocks->addRow('text', ['caption' => 'Editable']);
+$nested = $first->children->addRow('notice', ['caption' => 'Retained nested row']);
+$retired = $initial->blocks->addRow('notice', ['caption' => 'Retained root row']);
+$retired->setHidden(true);
+$last = $initial->blocks->addRow('text', ['caption' => 'Last']);
+$upload = $trackFile(sys_get_temp_dir() . '/flex-editor-' . bin2hex(random_bytes(8)) . '.txt');
+file_put_contents($upload, 'Keep retired row bytes');
+$retired->file->add($upload);
+$owner->save($retiredName);
+$asset = $retired->file->first();
+$retiredAssetId = $asset->assetId();
+$retiredFile = $asset->filename();
+$before = $type->storage()->document($owner, $retiredField);
+$originalRetiredSchema = $retiredSchema;
+unset($retiredSchema['blocks']['types']['notice'], $retiredSchema['blocks']['types']['text']['children']['children']['types']['notice']);
+$retiredField->flexDefinition = json_encode($retiredSchema);
+$retiredField->save();
+$throws(fn() => $wire->pages->getFresh($id)->getUnformatted($retiredName), 'outside PageEdit a removed type is still a schema error', FlexDefinitionException::class);
+
+try {
+	$wire->set('process', 'ProcessPageEdit');
+	$owner = $wire->pages->getFresh($id);
+	$owner->of(false);
+	$editor = $retiredField->getInputfield($owner);
+	$editor->value = $owner->getUnformatted($retiredName);
+	$html = $editor->render();
+	$same([], $editor->getErrors(), 'removed row types no longer lock the editor');
+	$assert(str_contains($html, 'Editable') && !str_contains($html, $retired->rowId()) && !str_contains($html, $nested->rowId()), 'editor renders defined rows and skips unavailable rows');
+	$warning = (string) $editor->warnings()->last();
+	$assert(str_contains($warning, 'blocks.notice') && str_contains($warning, 'blocks.text.children.notice'), 'native warning identifies both paths');
+	$dom = new \DOMDocument();
+	$dom->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING);
+	$post = [];
+	foreach((new \DOMXPath($dom))->query('//input[@name]') as $input) {
+		$post[$input->getAttribute('name')] = $input->getAttribute('value');
+	}
+	$post[FlexPath::inputPrefix($retiredName, $first->address()) . 'caption'] = 'Changed in editor';
+	$editor->processInput($wire->wire(new WireInputData($post)));
+	$same([], $editor->getErrors(), 'ordinary editor submission validates with unavailable rows');
+	$owner->set($retiredName, $editor->value);
+	$owner->save($retiredName);
+	$after = $type->storage()->document($owner, $retiredField);
+	$same('Changed in editor', $after->blocks->items[0]->values->caption, 'editor saves a defined row');
+	$same([$first->rowId(), $retired->rowId(), $last->rowId()], array_column($after->blocks->items, 'id'), 'save retains all row IDs and stored order');
+	$same(json_encode($before->blocks->items[1]), json_encode($after->blocks->items[1]), 'save preserves exact unavailable root row including media and visibility');
+	$same(json_encode($before->blocks->items[0]->values->children), json_encode($after->blocks->items[0]->values->children), 'save preserves exact unavailable nested row');
+	$same('committed', $type->media()->asset($retiredAssetId, true)['state'], 'retained row still owns its media');
+	$same('Keep retired row bytes', file_get_contents($retiredFile), 'retained row media bytes survive');
+	$assert($wire->pages->count("id=$id, $retiredName.blocks.text.caption=Changed in editor, include=all") === 1, 'edited rows update their selector projection');
+
+	$hiddenDraft = $type->admin()->open($wire->pages->getFresh($id)->getUnformatted($retiredName), $retiredName);
+	$retiredField->flexDefinition = json_encode($originalRetiredSchema);
+	$retiredField->save();
+} finally {
+	$wire->set('process', $previousProcess);
+}
+
 // Central recovery must not turn operational failures or unrelated bugs into definitions.
 foreach([new \PDOException('Database unavailable'), new WirePermissionException('Permission denied'), new \TypeError('Unrelated input bug')] as $failure) {
 	$operationalInput = $field->getInputfield($page);
@@ -187,3 +256,18 @@ try {
 }
 $template->fieldgroup->remove($guardField);
 $template->fieldgroup->save();
+
+// Restoring a type invalidates the form that previously omitted its stored rows.
+try {
+	$wire->set('process', 'ProcessPageEdit');
+	$owner = $wire->pages->getFresh($id);
+	$owner->of(false);
+	$stale = $retiredField->getInputfield($owner);
+	$stale->value = $owner->getUnformatted($retiredName);
+	$post[$retiredName . '__0draft'] = $post[$retiredName . '__0complete'] = $hiddenDraft;
+	$stale->processInput($wire->wire(new WireInputData($post)));
+	$assert(str_contains(implode(' ', $stale->getErrors()), 'definition changed'), 'restoring a type invalidates drafts that did not render its rows');
+	$same([$first->rowId(), $retired->rowId(), $last->rowId()], array_column($stale->value->rawArray()['blocks']['items'], 'id'), 'stale submission keeps all restored rows');
+} finally {
+	$wire->set('process', $previousProcess);
+}

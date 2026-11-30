@@ -15,11 +15,13 @@ php index.php flex status [--json]
 php index.php flex check FIELD [--page=ID | --all] [--limit=100] [--after=0] [--json]
 php index.php flex rename FIELD [--dry-run | --apply] [--page=ID | --all] [--limit=100] [--after=0] [--json]
 php index.php flex orphans FIELD [--details] [--page=ID | --all] [--limit=100] [--after=0] [--json]
-php index.php flex cleanup FIELD --path=old_summary [--path=blocks.text.old] [--dry-run | --apply] [--page=ID | --all] [--limit=100] [--after=0] [--json]
+php index.php flex cleanup FIELD --path=PATH [--path=PATH] [--dry-run | --apply] [--page=ID | --all] [--limit=100] [--after=0] [--json]
 
 Schema uses discovery/NullPage unless --page selects an exact Page context.
 Unknown properties are only POTENTIALLY orphaned: dynamic definitions can omit them intentionally.
-Paths identify typed schema properties, never concrete row IDs. Cleanup requires explicit unique paths.
+--path=blocks.text.old_caption selects an unknown property inside text rows.
+--path=blocks.notice selects whole notice rows and their contents if the type is undefined on that page.
+Use known collections and include each parent row type. Cleanup requires explicit unique schema paths.
 Without --apply handlers make no content changes. Apply checks a fresh preview under lock.
 The independent automatic module lifecycle can collect eligible media at process completion.
 --limit=1..1000 bounds each batch. --after is a nonnegative page-ID cursor.
@@ -92,15 +94,16 @@ HELP;
 				'batches' => 0, 'checked' => 0, 'changed' => 0, 'unchanged' => 0, 'wouldChange' => 0, 'properties' => [], 'success' => true, 'complete' => false, 'finished' => false];
 			$status = 0;
 			do {
-				$scanOperation = $operation === 'cleanup' ? 'orphans' : $operation;
-				$preview = isset($options['page']) ? $maintenance->page($field, $scanOperation, $options['page']) : $maintenance->scan($field, $scanOperation, $after, $limit);
+				$preview = isset($options['page']) ? $maintenance->page($field, $operation, $options['page'], $paths) : $maintenance->scan($field, $operation, $after, $limit, $paths);
 				$result = $preview;
-				if($operation === 'cleanup') $result = $this->type->cleanupProperties($field, $paths, $preview);
-				if(isset($options['apply'])) $result = $operation === 'rename' ? $this->type->applyRenames($field, $preview) : $this->type->cleanupProperties($field, $paths, $result, true);
+				if(isset($options['apply'])) $result = $maintenance->apply($field, $operation, $paths, $preview, true, $operation === 'cleanup');
 				foreach(['pageId', 'stored'] as $key) if(array_key_exists($key, $preview)) $result[$key] = $preview[$key];
 				unset($result['pages']);
 				// PHP definition exceptions can contain arbitrary source text/paths; terminal diagnostics stay value-free.
-				foreach($result['errors'] as &$error) $error['message'] = 'Owner, canonical data or definition could not be processed; inspect the page and field configuration.';
+				foreach($result['errors'] as &$error) {
+					if(($error['category'] ?? '') === 'cleanup_path' || in_array($error['message'], ['Unknown stored row type; retained', 'Invalid stored row envelope'], true)) continue;
+					$error['message'] = 'Owner, canonical data or definition could not be processed; inspect the page and field configuration.';
+				}
 				unset($error);
 				if(!isset($options['details'])) {
 					foreach($result['properties'] as &$property) unset($property['pageIds'], $property['locations']);

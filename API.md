@@ -646,6 +646,7 @@ $repaired = $type->repairClonedFiles($clonedPage);
 - **Authorize PHP callers yourself.** Batch limits are `1`–`1000` and include hidden/unpublished Pages and Repeater items.
 - Writes are atomic per Page and reject stale previews. Continue batches with `lastPageId`, or retry after fixing errors from `resumeAfterPageId` (`retryPageIds` lists failed Pages).
 - Superusers can run renames and orphan cleanup in **Field → Actions** (**Apply property renames** / **Remove unknown properties**).
+- Page Edit warns about stored rows whose type is unavailable. The remaining inputs stay editable and saves keep those rows in surviving collections. A typed API read outside Page Edit still reports the unknown type.
 
 ### Native CLI and consistency checks
 
@@ -659,12 +660,16 @@ php index.php flex check content --all --limit=100 --json
 php index.php flex rename content --dry-run
 php index.php flex rename content --all --apply
 php index.php flex orphans content --details
-php index.php flex cleanup content --path=old_summary --dry-run
-php index.php flex cleanup content --path=old_summary --apply
+php index.php flex cleanup content --path=blocks.text.old_caption --all --dry-run
+php index.php flex cleanup content --path=blocks.notice --all --dry-run
+php index.php flex cleanup content --path=blocks.notice --all --apply
 ```
 
 - `schema` inspects definitions and query paths; `lint` reports non-blocking diagnostics; `status` reports storage and media journal counts; `check` verifies stored data, schemas, selector indexes, and media files without modifying data.
 - Pass `--page=ID` for one Page, or `--all` to stream batches (resume with `--after=resumeAfterPageId`). Rename and cleanup preview unless `--apply` is given.
+- `--path=blocks.text.old_caption` selects an unknown property inside `text` rows. `--path=blocks.notice` selects whole `notice` rows and their contents because `blocks` is a row collection.
+- Paths use each Page's definition. The `rowTypes` report counts matching rows per Page and reports when a still-defined type is kept.
+- For nested collections, include each parent type, for example `--path=sections.section.blocks.notice`. The collection and every parent type must still be defined on the Page. If a parent type or collection was removed, select its path to remove the whole subtree.
 - `--json` outputs JSON (JSON-Lines with `--all`). `check` exit codes: `0` ok/warnings, `1` errors, `2` invalid request, `3` incomplete. See [CLI report contract](docs/development.md#cli-operation-and-report-contract).
 
 ## Notes and limitations

@@ -379,3 +379,4 @@ Unable to download remote file,Impossible de télécharger le fichier distant,,s
 Invalid remote file,Fichier distant invalide,,site/modules/FieldtypeFlex/src/FlexMedia.php,e90733f18bfe6283d799f52fc69214af
 Target pagefiles must be a Pagefiles collection,La cible pagefiles doit être une collection Pagefiles,,site/modules/FieldtypeFlex/src/FlexMedia.php,7c59d167f2631e8831aad1b3382f0d31
 Flex row type selectors require = or != and a type string or blank,Les sélecteurs de type de ligne Flex nécessitent = ou != ainsi qu’un nom de type ou une valeur vide,,site/modules/FieldtypeFlex/src/FlexQuery.php,1f308eba306cbf6e917d782f35f9647d
+Flex field %1$s contains rows with unavailable types (%2$s). These rows are hidden and kept when you save.,Le champ Flex %1$s contient des lignes de types indisponibles (%2$s). Ces lignes sont masquées et conservées lors de l’enregistrement.,,site/modules/FieldtypeFlex/InputfieldFlex.module.php,437774337c9a8a286dec39181d3bdba9

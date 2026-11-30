@@ -2,6 +2,14 @@
 
 ## WIP
 
+### Added
+
+- Remove whole rows of a removed type with `flex cleanup --path=blocks.notice`, with per-page previews and protection for types still defined on a page.
+
+### Fixed
+
+- Keep Flex fields editable in Page Edit when stored rows have unavailable types. A native warning lists the affected types, and saving preserves their rows and owned media.
+
 ## 1.0.0-beta.7 - 2026-11-22
 
 ### Added
