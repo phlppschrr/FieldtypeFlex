@@ -121,6 +121,7 @@ File does not belong to this collection,El archivo no pertenece a esta colecció
 Unknown media original,Original de medios desconocido,,site/modules/FieldtypeFlex/src/FlexMedia.php,17e0f163b204eb858d053954a336e79f
 Save the owner page before committing its files,Guarde la página propietaria antes de confirmar sus archivos,,site/modules/FieldtypeFlex/src/FlexMedia.php,a68ccac7f4b7d809710ebafd36dca707
 Maximum Flex file count reached,Se alcanzó el número máximo de archivos Flex,,site/modules/FieldtypeFlex/src/FlexMedia.php,34629dc95acc25c639c1ff72150ee68d
+Maximum Flex file count reached,Se alcanzó el número máximo de archivos Flex,,site/modules/FieldtypeFlex/src/FlexAdmin.php,34629dc95acc25c639c1ff72150ee68d
 Maximum Flex file count reached,Se alcanzó el número máximo de archivos Flex,,site/modules/FieldtypeFlex/src/FlexValue.php,34629dc95acc25c639c1ff72150ee68d
 Media staging requires an independent connection,La preparación de medios requiere una conexión independiente,,site/modules/FieldtypeFlex/src/FlexMedia.php,48021ab6d5987c0ee4c313998c0b8956
 Media staging needs a saved owner and field,La preparación de medios requiere un propietario y un campo guardados,,site/modules/FieldtypeFlex/src/FlexMedia.php,7b9e9ed5e3f7d031313aaa77a92ae118
@@ -137,8 +138,10 @@ Invalid upload reservation,Reserva de subida no válida,,site/modules/FieldtypeF
 Image must belong to Flex,La imagen debe pertenecer a Flex,,site/modules/FieldtypeFlex/src/FlexMedia.php,0c5d955f2fbe3fb93ea0b6198b14907d
 Invalid image dimensions,Dimensiones de imagen no válidas,,site/modules/FieldtypeFlex/src/FlexMedia.php,7edd421d28592e5de1bb58c5a90919c3
 Crop is outside the image,El recorte está fuera de la imagen,,site/modules/FieldtypeFlex/src/FlexMedia.php,0744f5d862666f5b0fea03c6d808120f
+Crop is outside the image,El recorte está fuera de la imagen,,site/modules/FieldtypeFlex/src/FlexAdmin.php,0744f5d862666f5b0fea03c6d808120f
 Unsupported Flex image action,Acción de imagen Flex no admitida,,site/modules/FieldtypeFlex/src/FlexMedia.php,7535cd1d9b0a83726bb1d0281c38d318
 Unable to transform staged image,No se pudo transformar la imagen preparada,,site/modules/FieldtypeFlex/src/FlexMedia.php,84344e8dc8438e3ed02e33f44a1af6d4
+Unable to transform staged image,No se pudo transformar la imagen preparada,,site/modules/FieldtypeFlex/src/FlexAdmin.php,84344e8dc8438e3ed02e33f44a1af6d4
 Two properties cannot share a Flex asset,Dos propiedades no pueden compartir un recurso Flex,,site/modules/FieldtypeFlex/src/FlexMedia.php,5ac1606297bf03f30308bffb7af7ccba
 Flex asset ownership does not match canonical value,El propietario del recurso Flex no coincide con el valor canónico,,site/modules/FieldtypeFlex/src/FlexMedia.php,0e231db06c5acad524148da66b11cec6
 Upload has not completed,La subida no ha finalizado,,site/modules/FieldtypeFlex/src/FlexMedia.php,0f04947c0e712bae53d75670968a01cb

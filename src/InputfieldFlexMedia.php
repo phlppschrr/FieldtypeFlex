@@ -197,6 +197,13 @@ class InputfieldFlexImage extends InputfieldImage implements BridgeComponent {
 		return parent::getEditUrl($file, $pageID) . '&flex_draft=' . rawurlencode($this->flexDraft);
 	}
 
+	/** The parent form must refresh its image inputs before the crop dialog closes. */
+	protected function ___getImageEditButtons($pagefile, $id, $n, $buttonClass) {
+		$buttons = parent::___getImageEditButtons($pagefile, $id, $n, $buttonClass);
+		$buttons['crop'] = str_replace(" data-autoclose='1'", '', $buttons['crop']);
+		return $buttons;
+	}
+
 	/**
 	 * Expose supported staged image transformations as translated native actions.
 	 *

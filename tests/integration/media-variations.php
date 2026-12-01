@@ -10,7 +10,7 @@ $media = $createField('flex_variations', [
 	'hero' => ['type' => 'image'],
 	'blocks' => [
 		'type' => 'rows',
-		'types' => ['image' => ['children' => ['photo' => ['type' => 'image']]]],
+		'types' => ['image' => ['children' => ['photo' => ['type' => 'image', 'maxFiles' => 1]]]],
 	],
 ]);
 $page = $wire->pages->getFresh($id);
@@ -74,6 +74,63 @@ try {
 		$assert(is_file($file->size(31, 23)->filename()), 'deleted variation can be regenerated through the native Pageimage API');
 		$same($baseline, $type->storage()->persisted($page, $media), 'variation management leaves canonical Flex data unchanged');
 	}
+	$file = $row->photo->first();
+	$get->removeAll()->setArray([
+		'id' => $page->id,
+		'file' => $page->id . ',' . $file->basename(),
+		'field' => $media->name,
+		'flex_draft' => $token,
+		'rte' => 0,
+		'modal' => 1,
+	]);
+	$post->removeAll();
+	$process = $wire->wire(new ProcessPageEditImageSelect());
+	$process->init();
+	$html = $process->executeEdit();
+	$assert(str_contains($html, 'submit_save_replace') && !str_contains($html, 'submit_save_copy'), 'native crop dialog only offers replacement for a full nested image property');
+
+	$post->setArray(['submit_crop' => 1, 'crop_x' => 5, 'crop_y' => 3, 'crop_w' => 30, 'crop_h' => 20]);
+	$post->{$wire->session->CSRF->getTokenName()} = $wire->session->CSRF->getTokenValue();
+	$redirectUrl = '';
+	$redirectHook = $wire->session->addHookBefore('redirect', function(HookEvent $event) use (&$redirectUrl) {
+		$redirectUrl = $event->arguments(0);
+		$event->replace = true;
+	});
+	$process->executeEdit();
+	$wire->session->removeHook($redirectHook);
+	$redirectHook = null;
+	parse_str((string) parse_url($redirectUrl, PHP_URL_QUERY), $query);
+	$same($token, $query['flex_draft'] ?? null, 'crop preview retains the Flex draft');
+	$assert(str_contains($query['file'] ?? '', '.30x20-cropx5y3.'), 'crop preview uses a native derivative');
+	$same($file->assetId(), $type->admin()->overlay($token, $value)->blocks->first()->photo->first()->assetId(), 'preview leaves the draft original in place');
+
+	$get->setArray($query);
+	$post->removeAll()->setArray(['submit_save_copy' => 1]);
+	$post->{$wire->session->CSRF->getTokenName()} = $wire->session->CSRF->getTokenValue();
+	$assert(str_contains($process->executeEdit(), 'NoticeError'), 'direct copy submission to a full property returns an editor error');
+
+	$post->removeAll()->setArray(['submit_save_replace' => 1]);
+	$post->{$wire->session->CSRF->getTokenName()} = $wire->session->CSRF->getTokenValue();
+	$assert(str_contains($process->executeEdit(), 'flexMediaRefresh'), 'successful crop replacement requests a parent input refresh');
+	$replacement = $type->admin()->overlay($token, $value)->blocks->first()->photo->first();
+	$same([30, 20], [$replacement->width(), $replacement->height()], 'replacement stages cropped bytes for the nested image');
+	$same($baseline, $type->storage()->persisted($page, $media), 'staged crop replacement leaves canonical Flex data unchanged until Page Edit saves');
+
+	$editor = $media->getInputfield($page);
+	$editor->value = $value;
+	$prefix = FlexPath::inputPrefix($media->name, $row->address());
+	$editorPost = [
+		$media->name . '__0draft' => $token,
+		$media->name . '__0complete' => $token,
+		FlexPath::controlName($media->name, 'blocks', 'present') => '1',
+		FlexPath::controlName($media->name, 'blocks', 'order') => $row->rowId(),
+		FlexPath::controlName($media->name, $row->photo->address(), 'present') => '1',
+		'sort_' . $prefix . 'photo_' . $replacement->hash => '0',
+	];
+	$editor->processInput($wire->wire(new WireInputData($editorPost)));
+	$same([], $editor->getErrors(), 'Page Edit accepts the refreshed nested image input');
+	$same($replacement->assetId(), $editor->value->blocks->first()->photo->first()->assetId(), 'Page Edit publishes the cropped image from the draft');
+
 	$same('Unsaved heading', $value->heading, 'variation management preserves unrelated pending scalar edits');
 	$post->removeAll();
 	$get->file = $value->hero->first()->basename();

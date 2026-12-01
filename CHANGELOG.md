@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Refresh Flex image inputs before closing the crop editor so Page Edit saves the cropped image. Hide “Save as Copy” when the image property is full.
+
 - Make row cleanup integration tests account for MySQL's JSON object key ordering.
 
 ## 1.0.0-beta.8 - 2026-11-30
