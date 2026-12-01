@@ -25,7 +25,7 @@ class InputfieldFlexRows extends Inputfield implements BridgeComponent {
 	public static function getModuleInfo() {
 		return [
 			'title'    => __('Flex rows'),
-			'version'  => '1.0.0-beta.8',
+			'version'  => '1.0.0-beta.9',
 			'summary'  => __('Repeatable native inputs inside Flex'),
 			'requires' => 'FieldtypeFlex',
 		];
@@ -478,8 +478,10 @@ class InputfieldFlexRows extends Inputfield implements BridgeComponent {
 			foreach($before as $existingRow) {
 				$existingIds[$existingRow->rowId()] = true;
 			}
+			$edited = false;
 			foreach($ids as $id) {
 				$row = $this->admin()->row($this->flexDraft, $this->setName, $id, $this->flexBaseRoot ?: $this->flexRoot, false);
+				$original = $row->envelope();
 				if(!isset($this->rowInputs[$id])) {
 					$view = $this->admin()->row($this->flexDraft, $this->setName, $id, $this->flexRoot);
 					$this->inputsFor($view);
@@ -504,6 +506,9 @@ class InputfieldFlexRows extends Inputfield implements BridgeComponent {
 				foreach($form->getErrors() as $error) {
 					$this->error($error);
 				}
+				// The rendered value already contains staged media. Compare with
+				// the original row as well so accepted draft edits are saved.
+				$edited = $edited || $original !== $row->envelope();
 				if(isset($existingIds[$row->rowId()])) {
 					$rows->addExisting($row);
 				} else {
@@ -512,7 +517,7 @@ class InputfieldFlexRows extends Inputfield implements BridgeComponent {
 			}
 			$this->attr('value', $rows);
 			$rows->checkLimit(true, $existingIds);
-			if($before->rawArray() !== $rows->rawArray()) {
+			if($edited || $before->rawArray() !== $rows->rawArray()) {
 				$this->trackChange('value', $before, $rows);
 			}
 		} catch(FlexDefinitionException $error) {

@@ -5,6 +5,7 @@
 class FlexAdmin extends Wire {
 	private const DRAFT_FORMAT = 1;
 	private FieldtypeFlex $type;
+	private bool $imageCanCopy = true;
 
 	/**
 	 * Initialize the object with its owning ProcessWire context.
@@ -407,7 +408,7 @@ class FlexAdmin extends Wire {
 					continue;
 				}
 				$this->editable($page, $field);
-				return [$page, $field, $file];
+				return [$page, $field, $file, $requested];
 			}
 		}
 		$field = $this->wire()->fields->get((string) $input->get('field'));
@@ -428,7 +429,7 @@ class FlexAdmin extends Wire {
 		if(!$context) {
 			return;
 		}
-		[$page, $field, $original] = $context;
+		[$page, $field, $original, $requested] = $context;
 		$input = $this->wire()->input;
 		$token = (string) $input->get('flex_draft');
 		$master = $page;
@@ -492,27 +493,35 @@ class FlexAdmin extends Wire {
 		$address = $original->pagefiles->address();
 		[, , $native] = $this->target($token, $address, $page->getUnformatted($field->name));
 		$this->editableInput($native);
+		$files = $native->value;
+		$max = (int) $native->maxFiles;
+		$canCopy = !$max || count($files) < $max;
 		if(!count($input->post)) {
+			$this->imageCanCopy = $canCopy;
 			return;
 		}
 		$this->wire()->session->CSRF->validate();
 		$event->replace = true;
-		$files = $native->value;
 		$file = $files->get($original->basename());
 		if(!$file instanceof Pageimage) {
 			throw new WireException($this->_('Image no longer belongs to this draft'));
 		}
 		if($input->post('submit_crop')) {
-			$this->type->media()->transform($file, 'crop', [
-				'x'      => (int) $input->post('crop_x'),
-				'y'      => (int) $input->post('crop_y'),
-				'width'  => (int) $input->post('crop_w'),
-				'height' => (int) $input->post('crop_h'),
-			]);
-			$this->stageMedia($token, $address, $files);
+			$x = (int) $input->post('crop_x');
+			$y = (int) $input->post('crop_y');
+			$width = (int) $input->post('crop_w');
+			$height = (int) $input->post('crop_h');
+			if($x < 0 || $y < 0 || $width < 1 || $height < 1 || $width > 10000 || $height > 10000
+				|| $x + $width > $file->width() || $y + $height > $file->height()) {
+				throw new WireException($this->_('Crop is outside the image'));
+			}
+			$crop = $file->crop($x, $y, $width, $height);
+			if(!$crop || $crop->basename() === $file->basename() || !is_file($crop->filename())) {
+				throw new WireException($this->_('Unable to transform staged image'));
+			}
 			$url = $this->wire()->config->urls->admin . 'page/image/edit/?' . http_build_query([
 				'id'         => $page->id,
-				'file'       => $page->id . ',' . $file->basename(),
+				'file'       => $page->id . ',' . $crop->basename(),
 				'field'      => $field->name,
 				'rte'        => 0,
 				'modal'      => 1,
@@ -525,12 +534,22 @@ class FlexAdmin extends Wire {
 		if(!$input->post('submit_save_replace') && !$input->post('submit_save_copy')) {
 			throw new WireException($this->_('Unsupported Flex image request'));
 		}
-		if($input->post('submit_save_copy')) {
-			$meta = FlexMedia::describe($file, $file->assetId());
+		$cropPath = null;
+		if($requested !== $file->basename()) {
+			if(!$file->isVariation($requested) || !is_file($files->path() . $requested)) {
+				throw new WireException($this->_('Image no longer belongs to this draft'));
+			}
+			$cropPath = $files->path() . $requested;
+		}
+		if(!$input->post('submit_save_replace')) {
+			if(!$canCopy) {
+				$event->return = '<p class="NoticeError">' . $this->_('Maximum Flex file count reached') . '</p>';
+				return;
+			}
 			$file = $files->clone($file);
-			$file->description(true, $meta['description']);
-			$file->tags = $meta['tags'];
-			$file->filedata($meta['filedata']);
+		}
+		if($cropPath !== null) {
+			$files->replaceOwned($file, $cropPath, $file->basename());
 		}
 		if((int) $input->post('use_resize') === 1) {
 			$this->type->media()->transform($file, 'resize', ['width' => (int) $input->post('width')]);
@@ -553,6 +572,10 @@ class FlexAdmin extends Wire {
 			return;
 		}
 		$this->draft($token);
+		if($event->method === 'executeEdit' && !$this->imageCanCopy) {
+			$event->return = preg_replace('/<button\b[^>]*name=[\x22\x27]submit_save_copy[\x22\x27][^>]*>.*?<\/button>/s', '', $event->return);
+		}
+		$event->return = preg_replace('/(data-recrop=[\x22\x27])([^\x22\x27]+)([\x22\x27])/', '$1$2&amp;flex_draft=' . $token . '$3', $event->return);
 		$event->return = preg_replace_callback('/(<form[^>]+action=)([\x22\x27])([^\x22\x27]+)\2([^>]*>)/', function($m) use ($token) {
 			return $m[1] . $m[2] . $m[3] . '&flex_draft=' . $token . $m[2] . $m[4] . $this->wire()->session->CSRF->renderInput();
 		}, $event->return);
