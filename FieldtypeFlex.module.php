@@ -22,6 +22,8 @@ require_once __DIR__ . '/src/FlexEditorRows.php';
 require_once __DIR__ . '/src/FlexClipboard.php';
 require_once __DIR__ . '/InputfieldFlexRows.module.php';
 require_once __DIR__ . '/src/FlexMedia.php';
+require_once __DIR__ . '/src/FlexPagesMedia.php';
+require_once __DIR__ . '/src/FlexPagesTransfer.php';
 
 // Native CLI also discovers metadata/methods without an implements declaration.
 // This is the upstream-recommended compatibility path for cores without CliModule.
@@ -44,6 +46,7 @@ class FieldtypeFlex extends Fieldtype implements ConfigurableModule, FieldtypeHa
 	private array $adminDefinitionErrors = [];
 	private array $adminInputErrors = [];
 	private array $adminFormErrors = [];
+	private array $pendingPageImports = [];
 
 	/**
 	 * Build native module settings; field-specific file paths retain their base.
@@ -165,6 +168,7 @@ class FieldtypeFlex extends Fieldtype implements ConfigurableModule, FieldtypeHa
 			$event->return = $map;
 		});
 		$this->addHookAfter('ProcessWire::finished', function() {
+			foreach(array_keys($this->pendingPageImports) as $key) $this->finishPageImport($key);
 			$this->media()->sweep();
 		});
 		// Core discards a third sort component before getMatchQuerySort(). Validate
@@ -913,6 +917,56 @@ class FieldtypeFlex extends Fieldtype implements ConfigurableModule, FieldtypeHa
 		return $this->hydratePageValue($page, $field, $value, true);
 	}
 
+	/** Let the native Pages import validate Flex values in its test run. */
+	public function getImportValueOptions(Field $field) {
+		return ['importable' => true, 'test' => true] + parent::getImportValueOptions($field);
+	}
+
+	/** Export the portable value for Pages Export/Import. */
+	public function ___exportValue(Page $page, Field $field, $value, array $options = []) {
+		if(!(($options['caller'] ?? null) instanceof PagesExportImport)) {
+			return parent::___exportValue($page, $field, $value, $options);
+		}
+		// Core can compare a cached Page before deciding whether to call importValue().
+		if(isset($options['importType']) && $page->id && $page->hasField($field->name)) {
+			$value = new FlexValue($page, $field, $this->getDefinitions($field, $page), $this->storage()->persisted($page, $field));
+		} else {
+			$value = $this->sanitizeValue($page, $field, $value);
+		}
+		if($value instanceof FlexInvalidValue) throw $value->definitionError();
+		return $this->wire(new FlexPagesTransfer())->export($value, isset($options['importType']));
+	}
+
+	/** Prepare the candidate for the native page save, or only validate the preview. */
+	public function ___importValue(Page $page, Field $field, $value, array $options = []) {
+		if(!(($options['caller'] ?? null) instanceof PagesExportImport)) {
+			return parent::___importValue($page, $field, $value, $options);
+		}
+		$transfer = $this->wire(new FlexPagesTransfer());
+		$result = $transfer->import($page, $field, $value, (bool) ($options['commit'] ?? false));
+		if($result !== null) {
+			$key = "$page->id:$field->id";
+			$ids = array_merge($this->pendingPageImports[$key][2] ?? [], $transfer->stagedIds());
+			$this->pendingPageImports[$key] = [$page, $field, $ids];
+		}
+		return $result;
+	}
+
+	/** Remove uncommitted originals from this import; live originals are left alone. */
+	private function finishPageImport(string $key): void {
+		if(!isset($this->pendingPageImports[$key])) return;
+		[$page, $field, $ids] = $this->pendingPageImports[$key];
+		if($ids && $this->wire()->database->inTransaction()) return;
+		foreach($ids as $id) {
+			try {
+				$this->media()->abandon($id, $page, $field);
+			} catch(\Throwable $error) {
+				$this->trackException($error, false);
+			}
+		}
+		unset($this->pendingPageImports[$key]);
+	}
+
 	/**
 	 * Hydrate stored JSON into a page-owned typed value.
 	 *
@@ -1057,6 +1111,18 @@ class FieldtypeFlex extends Fieldtype implements ConfigurableModule, FieldtypeHa
 	 * @throws WireException
 	 */
 	public function ___savePageField(Page $page, Field $field) {
+		$importKey = "$page->id:$field->id";
+		try {
+			return $this->saveFlexPageField($page, $field);
+		} catch(WireException $error) {
+			if(isset($this->pendingPageImports[$importKey])) $page->warning("$field: " . $error->getMessage());
+			throw $error;
+		} finally {
+			$this->finishPageImport($importKey);
+		}
+	}
+
+	private function saveFlexPageField(Page $page, Field $field): bool {
 		$storedValue = $page->getUnformatted($field->name);
 		if($storedValue instanceof FlexInvalidValue) {
 			throw $storedValue->definitionError();

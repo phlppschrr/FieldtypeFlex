@@ -2,6 +2,10 @@
 
 ## WIP
 
+### Added
+
+- Support native Pages Export/Import for Flex values, including nested Rows, translations, Page references, and File/Image originals from approved public HTTPS hosts.
+
 ### Fixed
 
 - Make row cleanup integration tests account for MySQL's JSON object key ordering.

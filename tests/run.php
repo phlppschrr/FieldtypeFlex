@@ -13,6 +13,7 @@ $suites = [
 	'definitions' => ['definitions.php', 'definition-sources.php', 'examples.php'],
 	'formatting' => ['formatting.php', 'textformatters.php', 'media-formatters.php', 'toggle-formatting.php', 'markup.php'],
 	'languages' => ['language-auto.php', 'language-alternates.php'],
+	'pages-import-export' => ['pages-import-export.php', 'pages-import-media.php'],
 	'selectors' => ['selectors.php', 'page-traversal.php'],
 	'schema' => ['schema-evolution.php'],
 	'maintenance' => ['maintenance.php', 'maintenance-repeaters.php'],

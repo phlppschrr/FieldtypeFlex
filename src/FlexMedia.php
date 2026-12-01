@@ -115,6 +115,12 @@ trait FlexOwnedFile {
 		return parent::filedata($key, $value);
 	}
 
+	/** Load filedata on a new file object without marking its owning page changed. @internal */
+	public function hydrateFiledata(array $data): void {
+		if($this->flexAssetId !== '') throw new \LogicException('Flex filedata can only be hydrated before binding');
+		$this->filedata = $data;
+	}
+
 	/**
 	 * Update native file metadata and track the containing collection when writable.
 	 *
@@ -283,16 +289,13 @@ trait FlexMediaCollection {
 	}
 
 	/**
-	 * Bind the collection to its owning page without native temp-file handling.
+	 * Bind the owner without creating a file directory during hydration.
 	 *
 	 * @param Page $page Owning page.
 	 * @return void
 	 */
 	public function setPage(Page $page) {
 		$this->page = $page;
-		if($page->id) {
-			$page->filesManager();
-		}
 	}
 
 	/**
@@ -451,11 +454,12 @@ trait FlexMediaCollection {
 		$definition = $this->metadataSchema()->property('description');
 		if($definition) $description = FlexMarkup::value($this->page, $this->field, 'description', $definition, $description, false);
 		$file->description(true, $description);
-		foreach(['tags', 'created', 'modified', 'created_users_id', 'modified_users_id', 'filesize', 'filedata'] as $key) {
+		foreach(['tags', 'created', 'modified', 'created_users_id', 'modified_users_id', 'filesize'] as $key) {
 			if(isset($meta[$key])) {
 				$file->set($key, $meta[$key]);
 			}
 		}
+		if(is_array($meta['filedata'] ?? null)) $file->hydrateFiledata($meta['filedata']);
 		$file->bindAsset($meta['id']);
 		$file->hydrateCustomValues($meta['values'] ?? [], array_key_exists('values', $meta));
 		$file->isNew(false);

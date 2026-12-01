@@ -816,6 +816,11 @@ class FlexValue extends WireData implements \JsonSerializable {
 		return $raw;
 	}
 
+	/** Read backing properties for a portable export without probing file stats. @internal */
+	public function transferProperties(): array {
+		return $this->unknown + $this->data;
+	}
+
 	/**
 	 * Convert one native typed property to its unformatted persistence value.
 	 *
