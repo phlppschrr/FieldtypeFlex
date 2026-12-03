@@ -165,13 +165,14 @@ Bundled German, French, and Spanish admin translations can be installed from the
 
 - **[Configuration examples](examples/README.md)** — ready-to-use PHP, JSON, and native Inputfield definitions covering Objects, nested Rows, Tables, conditional inputs, and custom media metadata.
 - **[API reference](API.md)** — full reference for settings, value types, selectors, clipboard behavior, maintenance tools, and compatibility details.
+- **[Pages Export/Import](API.md#pages-exportimport)** transfers Flex values through ProcessWire's native Pages module. Prepare the field, its definition, and the template on the destination first.
 
 ## Known limitations
 
 FieldtypeFlex is currently in beta — feature-complete for 1.0, with a focus on stability and real-world testing. The following ProcessWire features are not supported:
 
 - SQLite and PostgreSQL databases.
-- Native ProcessWire page-version save/restore and the **Pages Export/Import** module.
+- Native ProcessWire page-version save/restore.
 - Automatic backlink discovery (`$page->links()`) and direct Fieldtype conversion to or from other Fieldtypes.
 - Compound or table-backed fields (`Repeater`, `RepeaterMatrix`, `PageTable`, `Password`, or nested `Flex`) as Flex properties — though Flex fields work inside native Repeaters.
 - `CKEditor` (use `TinyMCE` instead).

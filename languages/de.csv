@@ -394,3 +394,55 @@ Unable to back up original before overwrite,Das Original konnte vor dem Übersch
 Unable to move old image variation,Die bisherige Bildvariante konnte nicht verschoben werden,,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,f8e1aa36ee8bf7653627a2a6edaf258d
 Unable to replace original file,Die Originaldatei konnte nicht ersetzt werden,,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,9189a960ffaf5aef1221603666a810dd
 Replaced file:,Datei ersetzt:,,site/modules/FieldtypeFlex/src/InputfieldFlexMedia.php,f2eb6a3e771c2f0a0746da1e302f0493
+The Flex media original is unavailable.,Das Flex-Original ist nicht verfügbar.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,1640c8ffedbdf9356f460a0b73f59e91
+Expected a list of files.,Eine Dateiliste wird erwartet.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,f187636a07f382c4faec0e43cf1e395c
+Too many files in the Flex field import.,Der Import enthält zu viele Dateien für dieses Flex-Feld.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,ef24e0a1c034b7951c456545b26fef98
+Invalid Flex file descriptor.,Ungültige Angaben zur Flex-Datei.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,25d252f7ad75031edeed79fe2723033a
+Maximum Flex file count reached.,Die maximale Anzahl an Flex-Dateien ist erreicht.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,9f6f4965abd9e6d558fde0903260af13
+Replacing these files would discard unknown Flex metadata.,Beim Ersetzen dieser Dateien würden unbekannte Flex-Metadaten verloren gehen.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,7d7fa7f2f0b733d6d5770c453ee8c595
+Invalid Flex filename.,Ungültiger Flex-Dateiname.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,6fed96837e23dd80be102a5518465f19
+The file extension is not allowed.,Die Dateiendung ist nicht zulässig.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,3bebfadc57fa6b03714b3f54326ce36e
+Invalid Flex file URL.,Ungültige URL der Flex-Datei.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,20ffcd311f2d7f4c7c210777233c695a
+Flex files require a public HTTPS hostname.,Flex-Dateien benötigen einen öffentlichen HTTPS-Hostnamen.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,83681488fc2db35e91ebedc078aa4429
+The Flex file source host is not approved on this installation.,Der Quellhost der Flex-Datei ist auf dieser Installation nicht freigegeben.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,a2357ee4025a36587ff6792971591fe6
+Invalid Flex file descriptions.,Ungültige Beschreibungen der Flex-Datei.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,48f67caa9f32306c6bd427541169bedc
+Invalid Flex file description.,Ungültige Beschreibung der Flex-Datei.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,274695c8b51a1575c2d8ca9b7e01e46f
+The target field does not support translated descriptions.,Das Zielfeld unterstützt keine übersetzten Beschreibungen.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,dbe979ec389e700a70c5b220a3a1b112
+The target language does not exist.,Die Sprache fehlt auf der Zielinstallation.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,5216bfbe231a90d21e880806e540283e
+Invalid Flex image focus.,Ungültiger Fokuspunkt des Flex-Bildes.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,5a4189bddee3c3b3ab1c995bbbf61e16
+The downloaded file checksum does not match the export.,Die Prüfsumme der heruntergeladenen Datei stimmt nicht mit dem Export überein.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,3363a2ccd26559b9b8115648967773a9
+Flex file validation failed.,Die Prüfung der Flex-Datei ist fehlgeschlagen.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,9a4938e2eed4f61acd4094f84bbf922b
+The downloaded file is invalid or too large.,Die heruntergeladene Datei ist ungültig oder zu groß.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,ad3809969013c264cb01d7f61484f6c8
+Target file validation changed the exported original.,Die Dateiprüfung auf der Zielinstallation hat das exportierte Original verändert.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,c53641ff367718194cb8bb5c1fe7febf
+Flex media import requires PHP cURL.,Der Flex-Medienimport benötigt PHP-cURL.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,bbd67b8cbab637c0237a1338e388173c
+The Flex media download budget is exhausted.,Das Downloadlimit für Flex-Medien ist erreicht.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,0627fb3b8a6d128457cfd5bfc7792f68
+The Flex media download timed out.,Das Zeitlimit für den Flex-Mediendownload wurde überschritten.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,eb4464cf1f784462a1428b5926d032fd
+Unable to stage a Flex download.,Der Flex-Download konnte nicht vorbereitet werden.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,f8f5df4e910fae262822e1d879679ccd
+The downloaded file is too large.,Die heruntergeladene Datei ist zu groß.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,a6e848c362ac2d040393eb48bc59524a
+The Flex file source has no public IP address.,Der Quellhost der Flex-Datei hat keine öffentliche IP-Adresse.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,74789ac74964ee063e29d6211225868a
+The Flex export exceeds its byte limit,Der Flex-Export überschreitet das Größenlimit,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,069dd2bb8bc34b16e59bd718bed248b7
+Invalid Flex export,Ungültiger Flex-Export,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,d21e24d2af326660047cc7841324ec4e
+Unsupported Flex export format,Das Flex-Exportformat wird nicht unterstützt,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,5fb3e130299f04982df8fef65d5f2ccd
+The source contains Flex values without a definition,Die Quelle enthält Flex-Werte ohne Definition,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,aeba44cb0f6bcfbc892f3ec6f178a192
+The target template does not have this Flex field,Dieses Flex-Feld fehlt im Zieltemplate,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,cd4facb57eeee441da7cb66f3cd1100e
+Unknown or invalid Flex property,Unbekannte oder ungültige Flex-Eigenschaft,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,2d22cbed78f106b9ff717dd230c535c8
+Incompatible Flex property or language mode,Inkompatible Flex-Eigenschaft oder inkompatibler Sprachmodus,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,231cf4ff4c3f5d25bd3fdac804dff20d
+Invalid Flex object,Ungültiges Flex-Object,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,9e67cb58997b14d0a06f3e755465a8b3
+Invalid Flex media list,Ungültige Flex-Medienliste,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,190f3a4db1087f61c21eb90acb777cfe
+Invalid Flex row list,Ungültige Flex-Row-Liste,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,a746099035da26ac01bf69c919f3acce
+Invalid or duplicate Flex row,Ungültige oder doppelte Flex-Row,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,2904ddabaf2d8bf4ea39330f65ba7fa8
+Unknown Flex row type %s,Unbekannter Flex-Row-Typ %s,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,3c75fa792addf85d0c886ef508cd2193
+An existing Flex row cannot change type,Der Typ einer vorhandenen Flex-Row kann nicht geändert werden,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,27437bd02f4b8a2813efaf63dd956f9a
+Deleting this Flex row would lose values without a definition,Beim Löschen dieser Flex-Row würden Werte ohne Definition verloren gehen,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,cac68484e0404103ba44edc1b2ac31df
+The source Page reference no longer exists,Das Ziel der Seitenreferenz fehlt auf der Quellinstallation,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,23dc4ebe4608b3fa04cc7b51dc6c2f50
+Invalid Page reference list,Ungültige Liste mit Seitenreferenzen,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,2470be8796b7cc650a29d6f63e9ec867
+Invalid Page reference path,Ungültiger Pfad für eine Seitenreferenz,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,5058e3f47b9c93aaffcc6de855049f0a
+Missing or duplicate reference to %s,Fehlende oder doppelte Referenz auf %s,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,bf0f46583a3fee9ab6dd07c96102a29c
+Reference to %s is not allowed by the target field,Das Zielfeld erlaubt keine Referenz auf %s,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,351179779d48bfe5df8a5764178393a7
+Invalid language map,Ungültige Zuordnung von Sprachwerten,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,6099bf815646b5e675c4ab3acfe2a4b4
+The target is missing language %s,Die Sprache %s fehlt auf der Zielinstallation,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,1741ff920a4e5283d82d7b4d49781a63
+Invalid text for language %s,Ungültiger Text für die Sprache %s,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,8917ccbde0c7d0d1a8701baeb48723c8
+Invalid Flex value,Ungültiger Flex-Wert,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,08c025d258dc7e986a71a3c1183e7812
+Unknown Flex option,Unbekannte Flex-Option,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,8db40582b27babe01c4f1ce075ac17a2
+Invalid email address or URL,Ungültige E-Mail-Adresse oder URL,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,1febb82de1b1495234fbc4981a2f7ba8
+Unable to download the Flex media original.,Das Flex-Original konnte nicht heruntergeladen werden.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,729c0b41e0dfffc591f1015b7e34b178

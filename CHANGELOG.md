@@ -2,32 +2,28 @@
 
 ## WIP
 
-### Changed
-
-- Flex images use the native image Actions menu, including its editing permissions, file limits and installed image engine. Actions that transform the original retain its URL.
-- Direct PHP assignments to multilingual, Integer and Float properties follow the corresponding native field behavior. Assigning an empty language array to an existing value now leaves it unchanged.
-
-### Fixed
-
-- Preserve native option attributes and developer-provided wrapper attributes in Flex input copies.
-- Format native File/Image descriptions and enabled tags like Core, including the explicit entity-encoding fallback. Custom metadata keeps its own formatter configuration.
-- Allow an already accepted SVG to be renamed or duplicated within its owning Flex image property without changing upload or import validation.
-
 ## 1.0.0-beta.10 - 2026-12-03
 
 ### Added
 
 - Optional per-property overwrite for editor uploads with the same saved filename.
+- Support native Pages Export/Import for Flex values, including nested Rows, translations, Page references, and File/Image originals from approved public HTTPS hosts.
 
 ### Changed
 
 - Speed up adding, duplicating, and pasting rows in large nested Flex fields by validating existing row identities without rebuilding their values or media objects.
 - Preserve cleaned names for new media and number collisions. Existing filenames are unchanged.
 - Require a saved Page before direct API imports.
+- Flex images use the native image Actions menu, including its editing permissions, file limits and installed image engine. Actions that transform the original retain its URL.
+- Direct PHP assignments to multilingual, Integer and Float properties follow the corresponding native field behavior. Assigning an empty language array to an existing value now leaves it unchanged.
 
 ### Fixed
 
 - Omit hidden media from formatted values and retain image variations when unrelated metadata changes.
+- Preserve native option attributes and developer-provided wrapper attributes in Flex input copies.
+- Format native File/Image descriptions and enabled tags like Core, including the explicit entity-encoding fallback. Custom metadata keeps its own formatter configuration.
+- Allow an already accepted SVG to be renamed or duplicated within its owning Flex image property without changing upload or import validation.
+- Keep Pages Import previews read-only when checking existing Flex files and reserve exact filename and checksum matches before reusing other files with identical contents.
 
 ## 1.0.0-beta.9 - 2026-12-01
 

@@ -4,6 +4,7 @@ FieldtypeFlex stores structured content in one ProcessWire field. Get the module
 
 - [Value types](#value-types)
 - [Reading and writing values](#reading-and-writing-values)
+- [Pages Export/Import](#pages-exportimport)
 - [Definitions](#definitions)
 - [Objects](#objects)
 - [Tables](#tables)
@@ -46,6 +47,8 @@ Examples assume the `ProcessWire` namespace, a saved editable Page, and a Flex f
 | `table` | `FlexValue` (`rows`, `headers`) | Same with visible formatted rows | Nested map |
 | `rows` | `FlexRows` of `FlexRow` | Visible rows with formatted values | Row list |
 | File / Image | `FlexFiles` / `FlexImages` | Visible files as a collection, `Pagefile`/`Pageimage`, or `null` | File metadata list |
+
+All value types can be transferred through [Pages Export/Import](#pages-exportimport) with compatible definitions on both sites.
 
 ### Output formatting and serialization
 
@@ -127,6 +130,16 @@ $value->getOptions('appearance');              // Key => translated label map
 | Editor form submission | Replaces the selection |
 
 `allowUnpub=false` drops unpublished Pages on load; `true` keeps them unformatted. Formatted reads filter unpublished Pages using native rules; hidden Pages remain included. **Access permissions are not read filters:** call `$target->viewable()` where needed.
+
+## Pages Export/Import
+
+Install ProcessWire's **Pages Export/Import** module and export the pages as JSON. Before importing, set up the destination Flex field, its compatible definition, its template assignment, and the parent page. Run **Test Import** before confirming the import.
+
+- Imports preserve hidden Rows, Row IDs, and collection order. A table with `sortOnSave` uses the destination's sort rule.
+- Languages match by name. Page references match exact destination paths. Import referenced pages before the pages that use them. References configured with `findPagesCode` are rejected. A missing language, missing reference, or incompatible definition leaves the existing Flex field value intact and appears in the import report.
+- An update applies the exported properties. An exported list replaces the corresponding collection, including when the list is empty.
+- File and Image originals use approved public HTTPS hosts. Set `$config->fieldtypeFlexPagesImportHosts = ['source.example.com'];` in the destination's `site/config.php` and enable PHP cURL. Limits per Flex field are 64 files, 32 MiB per file (or the lower field limit), and 128 MiB of downloads.
+- Test Import validates media descriptors (including the host for reused files) without downloading or initializing the target media directory. With a custom file path hook, preview may not recognize a reusable original; the confirmed import uses the native path. Confirmed imports preserve file visibility, descriptions, tags, image focus, and Flex `customFields`. Private downloads and ZIP-embedded Flex originals are outside this workflow.
 
 ## Definitions
 
@@ -601,6 +614,8 @@ The field's **Details** tab generates PHPDoc class stubs (evaluated with `NullPa
 | `InputfieldFlexRows::rowTitleValues` | Computing custom `@name` tokens for a Row title | `$row`, `$root`, `$parent` |
 | `InputfieldFlexRows::rowTitleParts` | Overriding computed Row title parts | `$row`, `$parts`, `$root`, `$parent` |
 | `FieldtypeFlex::getPhpDoc` | Generating PHPDoc stubs for a Flex field | `$field` |
+| `FieldtypeFlex::exportValue` | Exporting a Flex field through Pages Export/Import | `$page`, `$field`, `$value`, `$options` |
+| `FieldtypeFlex::importValue` | Validating or importing a Flex field through Pages Export/Import | `$page`, `$field`, `$value`, `$options` |
 
 `rowTitleValues` and `rowTitleParts` run on initial render, server-rendered row insertions (add, duplicate, paste), and after Save. Keep them read-only (do not save pages or modify files).
 
@@ -685,7 +700,7 @@ php index.php flex cleanup content --path=blocks.notice --all --apply
 ## Notes and limitations
 
 - **Requirements:** ProcessWire 3.0.259+, PHP 8.1+, MySQL 8.0+ or MariaDB 10.11+ with InnoDB. SQLite and PostgreSQL are not supported.
-- **Core features not supported:** Native Page Versions save/restore, the **Pages Export/Import** module, direct Fieldtype conversion (remove Flex fields before uninstalling), and automatic backlink discovery (`$page->links()`).
+- **Core features not supported:** Native Page Versions save/restore, direct Fieldtype conversion (remove Flex fields before uninstalling), and automatic backlink discovery (`$page->links()`). See [Pages Export/Import](#pages-exportimport) for transfer prerequisites and file limits.
 - **Nested fields & editors:** Native Repeaters may contain Flex fields, but `Flex`, `Repeater`, `RepeaterMatrix`, `PageTable`, and `Password` cannot be Flex properties. `TinyMCE` is supported; `CKEditor` is not.
 - **Media cleanup:** Staged and orphaned files are cleaned up automatically in the background during normal requests (expired staging retries after 6 hours). Referenced and unknown files stay protected. See [automatic media work](docs/architecture.md#automatic-media-work).
 - **Public API boundary:** Only use the APIs documented here and standard ProcessWire collections. Internal helpers (`storage()`, `media()`, transformers, schema internals, undocumented hooks) are not part of the public API.
