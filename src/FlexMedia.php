@@ -1317,6 +1317,12 @@ class FlexMedia extends Wire {
 
 	/** Probe original paths without constructing PagefilesManager (which can mkdir/rename). @internal */
 	public function originalExists(Page $page, array $owner): ?bool {
+		$path = $this->originalPath($page, $owner);
+		return $path === null ? null : $path !== false;
+	}
+
+	/** Read-only original lookup: false when missing, null when the path is indeterminate. @internal */
+	public function originalPath(Page $page, array $owner): string|false|null {
 		if($this->wire()->hooks->isHooked('PagefilesManager::path()')) return null;
 		self::validateMeta(['id' => $owner['asset_id'], 'basename' => $owner['basename']]);
 		$config = $this->wire()->config;
@@ -1333,15 +1339,18 @@ class FlexMedia extends Wire {
 			if(!is_string($data['directory'])) throw new WireException('Invalid registered assets directory');
 			$directories[] = $data['directory'];
 		}
+		$found = false;
 		foreach(array_unique($directories) as $directory) {
 			if(!is_string($directory) || str_contains($directory, '..') || str_starts_with($directory, '/') || PagefilesManager::dirToPageID($directory) !== (int) $page->id) continue;
 			$folder = realpath($root . '/' . $directory);
 			if(!$folder || !str_starts_with($folder . '/', $root . '/')) continue;
 			$path = $folder . '/' . $owner['basename'];
 			clearstatcache(true, $path);
-			if(is_file($path)) return true;
+			if(!is_file($path)) continue;
+			if($found !== false && $found !== $path) return null;
+			$found = $path;
 		}
-		return false;
+		return $found;
 	}
 
 	/**

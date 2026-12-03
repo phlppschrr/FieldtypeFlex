@@ -46,9 +46,14 @@ $target = $second->getUnformatted($name);
 $target->heading = 'Existing title';
 $target->documents->add($renamedDoc);
 $target->documents->add($otherRenamedDoc);
-$target->documents->last()->hidden(true);
+$target->documents->first()->hidden(true);
 $target->images->add($imagePath);
 $second->save($name);
+// The first incoming file only matches by content. The second has the first target's exact basename.
+$target->documents->first()->rename($source->documents->last()->basename());
+$second->save($name);
+$target = $wire->pages->getFresh($second->id)->getUnformatted($name);
+$same($source->documents->last()->basename(), $target->documents->first()->basename(), 'fixture contains a later exact name and checksum match');
 
 $originalIds = static fn(Pagefiles $files): array => array_values(array_map(static fn(Pagefile $file): string => $file->assetId(), $files->getArray()));
 $docIds = $originalIds($target->documents);
@@ -114,13 +119,25 @@ try {
 	$same(0, (int) $wire->pages->get($newPath)->id, 'new media preview does not create a Page');
 	$same($beforeDirectories, $assetDirectories(), 'new media preview does not create any page files directory');
 	$same($beforeCount, $assetCount(), 'new media preview does not register assets');
-	$same([], $import($data, $second->path(), false)->warnings('array'), 'existing media preview succeeds');
+	$liveFileCalls = [];
+	$observe = static function(HookEvent $event) use (&$liveFileCalls): void {
+		if($event->object instanceof FlexPagefile || $event->object instanceof FlexPageimage) $liveFileCalls[] = $event->method;
+	};
+	$filenameHook = $wire->addHookBefore('Pagefile::filename', $observe);
+	$urlHook = $wire->addHookBefore('Pagefile::httpUrl', $observe);
+	try {
+		$same([], $import($data, $second->path(), false)->warnings('array'), 'existing media preview succeeds');
+		$same([], $liveFileCalls, 'comparison and preview never ask native files for a live path or URL');
+	} finally {
+		$wire->removeHook($filenameHook);
+		$wire->removeHook($urlHook);
+	}
 	$same($before, $read()->rawArray(), 'preview does not persist media metadata or replace existing values');
 
 	$same([], $import($data, $second->path(), true)->warnings('array'), 'confirmed media import reuses destination originals');
 	$imported = $read();
 	$same('Imported title', $imported->heading, 'confirmed media import persists the whole field');
-	$same($docIds, $originalIds($imported->documents), 'identical originals reuse two distinct destination assets in order');
+	$same(array_reverse($docIds), $originalIds($imported->documents), 'later exact match keeps its own asset; earlier hash-only match uses the other asset');
 	$same('First author', $imported->documents->first()->getFieldValue('credit', false), 'first identical file retains its own custom metadata');
 	$same('Second author', $imported->documents->last()->getFieldValue('credit', false), 'second identical file retains its own custom metadata');
 	$same('Second description', $imported->documents->last()->rawDescription(), 'ordinary file description survives');
@@ -138,6 +155,9 @@ try {
 	$same([(int) $second->id, (int) $field->id, 'images'], [(int) $asset['pages_id'], (int) $asset['fields_id'], $asset['address']], 'file remains owned by the destination page, field and property');
 	$same($beforeCount, $assetCount(), 'confirmed reuse does not create asset records');
 	$expected = $imported->rawArray();
+	$repeat = $import($data, $second->path(), false);
+	$same([], $repeat->warnings('array'), 'unchanged approved media descriptors validate');
+	$assert(!in_array($name, $repeat->first()->get('_importChanges') ?: [], true), 'unchanged target media are not reported as edited');
 	$same([], $import($data, $second->path(), true)->warnings('array'), 'confirmed media reimport succeeds');
 	$same($expected, $read()->rawArray(), 'confirmed reimport is idempotent');
 
@@ -174,6 +194,19 @@ try {
 	$emptyImages['values']['images']['value'] = [];
 	$same([], $import($emptyImages, $second->path(), true)->warnings('array'), 'confirmed import can replace a collection with an unavailable target original');
 	$same(0, $read()->images->count(), 'missing target original was removed from the collection');
+
+	// Custom layouts may not be resolvable read-only. The module must not call the path hook to find out.
+	$probePage = $wire->pages->getFresh($second->id);
+	$pathCalls = 0;
+	$pathHook = $wire->addHookBefore('PagefilesManager::path', static function() use (&$pathCalls): void { ++$pathCalls; });
+	try {
+		$options = ['caller' => $importer, 'importType' => 'update', 'commit' => false];
+		$type->exportValue($probePage, $field, $target, $options);
+		$type->importValue($probePage, $field, json_encode($data, JSON_THROW_ON_ERROR), $options);
+		$same(0, $pathCalls, 'comparison and preview also leave custom PagefilesManager paths alone');
+	} finally {
+		$wire->removeHook($pathHook);
+	}
 } finally {
 	$wire->config->fieldtypeFlexPagesImportHosts = $previousHosts;
 }

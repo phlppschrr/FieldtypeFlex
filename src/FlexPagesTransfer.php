@@ -8,6 +8,7 @@ final class FlexPagesTransfer extends Wire {
 	private array $omitted = [];
 	private ?FlexPagesMedia $media = null;
 	private bool $comparing = false;
+	private bool $readOnlyImport = true;
 
 	public function export(FlexValue $value, bool $comparing): string {
 		$this->comparing = $comparing;
@@ -20,6 +21,7 @@ final class FlexPagesTransfer extends Wire {
 	}
 
 	public function import(Page $page, Field $field, mixed $payload, bool $commit): ?FlexValue {
+		$this->readOnlyImport = !$commit;
 		if(!is_string($payload) || strlen($payload) > self::MAX_BYTES) throw $this->invalid('', $this->_('Invalid Flex export'));
 		try {
 			$data = json_decode($payload, true, FlexPath::JSON_DEPTH, JSON_THROW_ON_ERROR);
@@ -44,6 +46,8 @@ final class FlexPagesTransfer extends Wire {
 		try {
 			$preview = $this->importValues($page, $field, $schema, $data['values'], $stored, '', false);
 			$value = $this->candidate($page, $field, $schema, $preview, $baseline);
+			// Media comparisons defer to this validated, destination-owned representation (URLs are transport only).
+			if($this->media !== null && $stored && FlexStorage::revision($preview) === $revision) return null;
 			if(!$commit) {
 				$page->trackChange($field->name);
 				return null;
@@ -141,7 +145,7 @@ final class FlexPagesTransfer extends Wire {
 					if(!is_array($value) || !array_is_list($value)) throw $this->invalid($path, $this->_('Invalid Flex media list'));
 					$class = $definition['kind'] === 'file' ? FlexFiles::class : FlexImages::class;
 					$files = new $class($page, $field, $path, $definition, $prior);
-					$existing[$name] = $this->media()->importFiles($files, $value, $commit, $path,
+					$existing[$name] = $this->media()->importFiles($files, $value, $commit, $this->readOnlyImport, $path,
 						function(array $items, array $baseline, FlexFieldDefs $definitions, string $itemPath) use ($page, $field, $commit): array {
 							return $this->importValues($page, $field, $definitions, $items, $baseline, $itemPath, $commit);
 						});

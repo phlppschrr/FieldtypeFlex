@@ -140,7 +140,7 @@ Install ProcessWire's **Pages Export/Import** module and export the pages as JSO
 - Languages match by name. Page references match exact destination paths. Import referenced pages before the pages that use them. References configured with `findPagesCode` are rejected. A missing language, missing reference, or incompatible definition leaves the existing Flex field value intact and appears in the import report.
 - An update applies the exported properties. An exported list replaces the corresponding collection, including when the list is empty.
 - File and Image originals use approved public HTTPS hosts. Set `$config->fieldtypeFlexPagesImportHosts = ['source.example.com'];` in the destination's `site/config.php` and enable PHP cURL. Limits per Flex field are 64 files, 32 MiB per file (or the lower field limit), and 128 MiB of downloads.
-- Test Import checks media descriptors without downloading. Confirmed imports preserve file visibility, descriptions, tags, image focus, and Flex `customFields`. Private downloads and ZIP-embedded Flex originals are outside this workflow.
+- Test Import validates media descriptors (including the host for reused files) without downloading or initializing the target media directory. With a custom file path hook, preview may not recognize a reusable original; the confirmed import uses the native path. Confirmed imports preserve file visibility, descriptions, tags, image focus, and Flex `customFields`. Private downloads and ZIP-embedded Flex originals are outside this workflow.
 
 ## Definitions
 

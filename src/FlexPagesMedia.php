@@ -15,11 +15,11 @@ final class FlexPagesMedia extends Wire {
 	private float $deadline = 0;
 
 	public function exportFile(Pagefile $file, bool $comparing): ?array {
-		$record = $file->field->type->media()->asset($file->assetId());
-		$filename = $this->localOriginal($file, $record);
+		// Native comparison cannot ask for a live URL. Let importFiles validate and compare the target instead.
+		if($comparing) return null;
+		$filename = $this->localOriginal($file, false);
 		$hash = $filename !== null ? @hash_file('sha256', $filename) : false;
 		if($hash === false) {
-			if($comparing) return null;
 			throw $this->failure($file->pagefiles->address() . '.' . $file->basename(), $this->_('The Flex media original is unavailable.'));
 		}
 		$descriptions = $file->description(true, true);
@@ -39,7 +39,7 @@ final class FlexPagesMedia extends Wire {
 	}
 
 	/** Validate each descriptor before any downloads, then return a target-owned media envelope. */
-	public function importFiles(FlexFiles|FlexImages $files, array $items, bool $commit, string $path, callable $importValues): array {
+	public function importFiles(FlexFiles|FlexImages $files, array $items, bool $commit, bool $readOnly, string $path, callable $importValues): array {
 		if(!array_is_list($items)) throw $this->failure($path, $this->_('Expected a list of files.'));
 		$count = count($items);
 		if($commit) $this->commitFiles += $count;
@@ -51,7 +51,7 @@ final class FlexPagesMedia extends Wire {
 		$settings = $files->definition()['settings'];
 		$maxFiles = (int) ($settings['maxFiles'] ?? 0);
 		$maxBytes = min(self::MAX_FILE_BYTES, (int) ($settings['maxFilesize'] ?? 0) ?: self::MAX_FILE_BYTES);
-		$known = $items ? $this->matchingFiles($files, $maxBytes) : [];
+		$matches = $items ? $this->matchingFiles($files, $items, $maxBytes, $readOnly) : [];
 		$schema = $files->metadataSchema();
 		$planned = [];
 		$used = [];
@@ -65,8 +65,8 @@ final class FlexPagesMedia extends Wire {
 			}
 			$name = $this->filename($files, $item['name'] ?? null, $filePath);
 			$host = $this->approvedHost($item['url'] ?? null, $filePath);
-			$existing = $this->match($known[$item['sha256']] ?? [], $used, $item['name']);
-			$meta = $existing ? FlexMedia::describe($existing, $existing->assetId()) : [];
+			$existing = $matches[$index] ?? null;
+			$meta = $existing ? $existing->baseline() : [];
 			if($existing) $used[$existing->assetId()] = true;
 			$meta['description'] = $this->descriptions($item['descriptions'] ?? null, $meta['description'] ?? [], (bool) $files->field->noLang, $filePath);
 			$meta['tags'] = $item['tags'];
@@ -117,13 +117,17 @@ final class FlexPagesMedia extends Wire {
 		return new WireException("$path: $message");
 	}
 
-	private function localOriginal(Pagefile $file, ?array $record): ?string {
+	private function localOriginal(Pagefile $file, bool $readOnly): ?string {
+		$media = $file->field->type->media();
+		$record = $media->asset($file->assetId());
 		if(!$record || $record['state'] !== 'committed' || $record['address'] !== $file->pagefiles->address()
 			|| (int) $record['pages_id'] !== (int) $file->page->id || (int) $record['fields_id'] !== (int) $file->field->id
 			|| $record['basename'] !== $file->basename()) return null;
-		if($file->field->type->media()->originalExists($file->page, $record) === false) return null;
-		$filename = $file->filename();
-		return is_file($filename) && !is_link($filename) ? $filename : null;
+		$path = $media->originalPath($file->page, $record);
+		if($path === false) return null;
+		if($readOnly) return is_string($path) && !is_link($path) ? $path : null;
+		$native = $file->filename();
+		return is_file($native) && !is_link($native) ? $native : null;
 	}
 
 	private function filename(FlexFiles|FlexImages $files, mixed $name, string $path): string {
@@ -162,29 +166,33 @@ final class FlexPagesMedia extends Wire {
 		throw $this->failure($path, $this->_('The Flex file source host is not approved on this installation.'));
 	}
 
-	/** @return array<string, list<Pagefile>> */
-	private function matchingFiles(FlexFiles|FlexImages $files, int $maxBytes): array {
-		$matches = [];
+	/** Reserve every exact name/checksum match before assigning identical-content fallbacks in target order. */
+	private function matchingFiles(FlexFiles|FlexImages $files, array $items, int $maxBytes, bool $readOnly): array {
+		$pool = [];
 		foreach($files as $file) {
-			$record = $files->field->type->media()->asset($file->assetId());
-			$filename = $this->localOriginal($file, $record);
+			$filename = $this->localOriginal($file, $readOnly);
 			if($filename === null) continue;
 			$size = @filesize($filename);
 			if(!$size || $size > $maxBytes) continue;
 			$hash = @hash_file('sha256', $filename);
-			if($hash !== false) $matches[$hash][] = $file;
+			if($hash !== false) $pool[$hash][$file->basename()] = $file;
+		}
+		$matches = [];
+		foreach($items as $index => $item) {
+			$hash = $item['sha256'] ?? null;
+			$name = $item['name'] ?? null;
+			if(!is_string($hash) || !is_string($name) || !isset($pool[$hash][$name])) continue;
+			$matches[$index] = $pool[$hash][$name];
+			unset($pool[$hash][$name]);
+		}
+		foreach($items as $index => $item) {
+			$hash = $item['sha256'] ?? null;
+			if(isset($matches[$index]) || !is_string($hash) || empty($pool[$hash])) continue;
+			$name = array_key_first($pool[$hash]);
+			$matches[$index] = $pool[$hash][$name];
+			unset($pool[$hash][$name]);
 		}
 		return $matches;
-	}
-
-	private function match(array $matches, array $used, string $name): ?Pagefile {
-		$fallback = null;
-		foreach($matches as $file) {
-			if(isset($used[$file->assetId()])) continue;
-			if($file->basename() === $name) return $file;
-			$fallback ??= $file;
-		}
-		return $fallback;
 	}
 
 	private function descriptions(mixed $data, array $existing, bool $noLang, string $path): array {

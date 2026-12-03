@@ -8,6 +8,7 @@
 
 ### Fixed
 
+- Keep Pages Import previews read-only when checking existing Flex files and reserve exact filename and checksum matches before reusing other files with identical contents.
 - Make row cleanup integration tests account for MySQL's JSON object key ordering.
 
 ## 1.0.0-beta.8 - 2026-11-30
