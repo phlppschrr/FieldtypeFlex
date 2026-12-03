@@ -759,7 +759,6 @@ class FlexFieldDefs extends Wire {
 		}
 		if($name === 'description') {
 			if(!$input instanceof InputfieldText && !$input instanceof InputfieldTextarea) throw new WireException($this->_('customFields.description requires Text, Textarea or TinyMCE'));
-			if(!array_key_exists('textformatters', $settings)) $settings['textformatters'] = $this->mediaSettings['textformatters'] ?? [];
 		} else if($name === 'tags') {
 			if((!$input instanceof InputfieldText && !$input instanceof InputfieldTextTags && !$input instanceof InputfieldSelect) || $input->useLanguages) throw new WireException($this->_('customFields.tags requires a plain text, tag or choice input'));
 			$tagKeys = [];
@@ -814,7 +813,7 @@ class FlexFieldDefs extends Wire {
 		} else if($input instanceof InputfieldSelect) {
 			$kind = 'select';
 		}
-		if(in_array($kind, ['text', 'file', 'image'], true) && !$input instanceof InputfieldToggle) {
+		if((in_array($kind, ['text', 'file', 'image'], true) && !$input instanceof InputfieldToggle) || ($this->mediaSettings !== null && $name === 'tags')) {
 			$this->normalizeTextformatters($input, $settings);
 		}
 		$customFields = null;
@@ -848,6 +847,7 @@ class FlexFieldDefs extends Wire {
 			$settings['maxFilesize'] = $input->maxFilesize;
 			$settings['maxFiles'] = (int) $input->maxFiles;
 			$settings['noLang'] = (bool) $input->noLang;
+			$settings['useTags'] = (int) $input->useTags;
 			if($settings['maxFiles'] < 0 || (int) $input->useTags >= FieldtypeFile::useTagsPredefined) {
 				throw new WireException($this->_('Flex media requires a non-negative file limit and free-form tags'));
 			}
@@ -1062,6 +1062,7 @@ class FlexFieldDefs extends Wire {
 					foreach($original->getAttributes() as $key => $attribute) {
 						$input->attr($key, $attribute);
 					}
+					FlexDependencies::copyWrapAttributes($original, $input);
 					$input->label = $original->label;
 					$input->editable($original->editable());
 					$input->noAjax = 1;

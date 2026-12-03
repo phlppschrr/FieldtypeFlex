@@ -190,6 +190,30 @@ foreach($matrix as $kind => [$nativeType, $settings, $definition, $inputs]) {
 	}
 }
 
+// Direct property assignment uses Fieldtype conversion, not the stored JSON loader.
+foreach(['integer' => 'FieldtypeInteger', 'float' => 'FieldtypeFloat'] as $kind => $typeName) {
+	$settings = ['zeroNotEmpty' => 1];
+	if($kind === 'float') $settings += ['colType' => 'double', 'precision' => 2];
+	$n = $native($typeName, $settings);
+	$f = $createField('flex_direct_' . $kind, ['number' => ['type' => $kind] + $settings]);
+	foreach(['', null, false, 0, 'abc', '12,75', '2.9', '1.2e2', -9, '-1.235', 12.345] as $input) {
+		$p = $wire->pages->getFresh($id);
+		$p->of(false);
+		$p->set($n->name, $input);
+		$p->get($f->name)->number = $input;
+		$case = $kind . ' direct assignment ' . var_export($input, true);
+		$same($p->get($n->name), $p->get($f->name)->number, $case);
+		$p->save($n->name);
+		$p->save($f->name);
+		$p = $wire->pages->getFresh($id);
+		$same($p->getUnformatted($n->name), $p->getUnformatted($f->name)->number, "$case after reload");
+	}
+	// Noncanonical historical values must not acquire the new PHP import semantics on load.
+	$raw = $kind === 'integer' ? '2.9' : '12,75';
+	$loaded = $type->wakeupValue($p, $f, json_encode(['number' => $raw], JSON_THROW_ON_ERROR));
+	$same($kind === 'integer' ? 2 : '', $loaded->number, "$kind stored JSON still uses legacy hydration");
+}
+
 // Access is not silently filtered by FieldtypePage: callers must enforce viewability.
 $privateTemplate = $wire->wire(new Template());
 $privateTemplate->fieldgroup = $template->fieldgroup;
@@ -421,7 +445,7 @@ foreach(['integer' => 'FieldtypeInteger', 'float' => 'FieldtypeFloat'] as $kind 
 	$same($kind === 'integer' ? 0 : 0.0, $p->get($f->name)->value, "$kind Flex always preserves explicit numeric zero");
 	$same($kind === 'integer' ? '' : 0.0, $n->type->sanitizeValue($p, $n, 'invalid'), "$kind native invalid input fallback is explicit");
 	$p->get($f->name)->set('value', 'invalid');
-	$same('', $p->get($f->name)->value, "$kind Flex invalid input sanitizes to blank like Core");
+	$same($n->type->sanitizeValue($p, $n, 'invalid'), $p->get($f->name)->value, "$kind direct invalid input matches its native type");
 }
 $n = $native('FieldtypeDatetime');
 $f = $createField('flex_native_date_error', ['value' => ['type' => 'datetime']]);

@@ -979,9 +979,15 @@ class FlexValue extends WireData implements \JsonSerializable {
 				$copy->setField($synthetic);
 				return $copy;
 			}
-			if($assignment && !is_array($value)) {
+			if($assignment) {
 				$current = parent::get($name);
+				if($value === [] && $current instanceof LanguagesPageFieldValue) return $current;
 				$copy = $current instanceof LanguagesPageFieldValue ? clone $current : new LanguagesPageFieldValue($this->flexPage, $synthetic);
+				if(is_array($value)) {
+					// Import into the loaded translations, without modifying the editor's comparison value.
+					$copy->importArray($value);
+					return $copy;
+				}
 				$languages = $this->wire()->languages;
 				// Match the installed core: older versions use the Page's own template.
 				$template = method_exists($languages, 'getPageTemplate')
@@ -1054,15 +1060,22 @@ class FlexValue extends WireData implements \JsonSerializable {
 			$value = (string) $value;
 			return $value === '' || $value === '0' || $value === (string) $unchecked ? $unchecked : $input->checkedValue;
 		}
-		if($value === '' || $value === null) {
-			return '';
-		}
 		if($def['kind'] === 'integer' || $def['kind'] === 'float') {
+			if($assignment) {
+				$field = $this->wire(new Field());
+				$field->type = $this->wire()->modules->get($def['kind'] === 'integer' ? 'FieldtypeInteger' : 'FieldtypeFloat');
+				$field->precision = $input->precision;
+				return $field->type->sanitizeValue($this->flexPage, $field, $value);
+			}
+			// Stored JSON follows the existing normalization, not PHP assignment rules.
 			if(is_bool($value)) $value = $value ? 1 : '';
 			if($value === '' || !is_numeric($value)) return '';
 			if($def['kind'] === 'integer') return (int) $value;
 			$precision = $input->precision;
 			return $precision === null || $precision === '' || $precision < 0 ? (float) $value : round((float) $value, (int) $precision);
+		}
+		if($value === '' || $value === null) {
+			return '';
 		}
 		if($input instanceof InputfieldEmail) {
 			$max = $this->wire()->database->getMaxIndexLength();

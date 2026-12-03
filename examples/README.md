@@ -63,7 +63,8 @@ Use the settings supported by the selected ProcessWire Inputfield, including:
 
 | Applies to | Setting | Purpose |
 | --- | --- | --- |
-| Text-valued inputs, File/Image descriptions | `textformatters` | Ordered list of native Textformatter modules |
+| Text-valued inputs, native File/Image descriptions and enabled tags | `textformatters` | Ordered list of native Textformatter modules |
+| Native File/Image descriptions and enabled tags | `entityEncode` | Use `TextformatterEntities` when the formatter list is empty |
 | Text, Textarea, TinyMCE | `useLanguages` | Multilingual mode: `false`, `true`, `'auto'` |
 | Textarea, TinyMCE | `contentType`, `htmlOptions` | HTML and link handling |
 | Page | `derefAsPage` | Return PageArray, Page/false or Page/NullPage |
@@ -71,7 +72,7 @@ Use the settings supported by the selected ProcessWire Inputfield, including:
 | Datetime | `dateOutputFormat` | Formatted date output |
 | Toggle | `formatType` | Integer, boolean or label output |
 
-`useLanguages => 'auto'` enables multilingual text when LanguageSupport and LanguageSupportFields are installed, otherwise plain text. `true` requires both modules.
+`useLanguages => 'auto'` enables multilingual text when LanguageSupport and LanguageSupportFields are installed, otherwise plain text. `true` requires both modules. See [language modes](../API.md#language-modes) for PHP assignments. Custom media descriptions and tags use [their own formatter lists](../API.md#textformatters).
 
 ### Flex-specific settings
 

@@ -110,7 +110,6 @@ $value->getOptions('appearance');              // Key => translated label map
 ### Dates, numbers, and text
 
 - **Datetime:** Accepts ISO strings, Unix timestamps, numeric timestamp strings, or `DateTimeInterface`. ISO strings take precedence over localized input formats. Blank, `null`, `false`, invalid values, or epoch `0` sanitize to `''`. Stored as `Y-m-d` or `Y-m-d H:i:s` in site timezone. Formatted reads use `dateOutputFormat` (blank or `U` returns a timestamp).
-- **Integer / Float:** Normalize numeric strings, keep `0`, and sanitize blank, `null`, or non-numeric input to `''`. Float `precision` rounds on write/load (default `2`; `null`, `''`, or negative disables rounding).
 - **Email / URL:** Use ProcessWire's native sanitizers and configured IDN / relative-URL settings.
 - **Toggle:** Default keys are `0`/`1`/`2` (no/yes/other; set `useOther` for `2`), or custom integer keys from `-128` to `127`. `formatType`: `0` key, `1` boolean (for `0`/`1` only), `2` label, `3` encoded label without icons.
 
@@ -390,7 +389,7 @@ $images = $page->content->getUnformatted('hero'); // FlexImages
 ```
 
 - `maxFiles => 0` means unlimited. Lowering `maxFiles` below existing files still loads the collection and caps formatted output to `maxFiles`. Files marked with `hidden(true)` are skipped before selecting the first file or applying the output limit. They remain in unformatted reads; hiding does not restrict direct URL access.
-- The image Actions menu uses ProcessWire’s options for the current image, permissions, file limit and image engine. Actions like Rotate or B&W edit the original at its existing URL during Page Edit submission, even if the subsequent page save fails.
+- Image Actions such as Rotate edit the original on form submission, even if the page save fails.
 - Native image `size()`, `width()`, `height()`, `crop()`, `focus()`, and Variations work as usual. Deleting a variation is immediate. Metadata unrelated to the image contents or focus does not invalidate existing variations.
 
 ### Adding, saving, and ownership
@@ -404,6 +403,7 @@ $page->save('content');
 - Save a newly created Page before calling `add()`. The Page needs an ID, not published status. `add()` accepts readable local paths, Pagefile objects and `http://`/`https://` URLs; other URL schemes are rejected.
 - New originals use a ProcessWire-cleaned filename. If that name is already in use on the same Page, Flex adds a numeric suffix (for example `photo-1.jpg`). Existing filenames and URLs are not migrated.
 - Ordinary uploads, replacements, renames and deletions are staged until the owning field saves. Ordinary replacement may change the URL. Cross-owner assignment and Row duplication create independent copies.
+- Add SVG images through the editor with SVG uploads enabled. Rename and duplicate are supported within the owning Flex image property.
 
 | Operation | Behavior |
 | --- | --- |
@@ -451,7 +451,7 @@ $page->save('content');
 
 - **Supported types:** Text/HTML/TinyMCE, Hidden, Email/URL, numbers, choices, Checkbox/Toggle, Datetime, TextTags, Page (`Select`/`AsmSelect`), fieldsets/Markup, and compatible subclasses. Objects, Rows, and nested media are rejected.
 - **API:** Access directly (`$image->copyright`) or via `getFieldValue($name, false|true|null)` / `setFieldValue($name, $value): bool`.
-- **Native overrides:** Declaring `description` or `tags` overrides the native file description/tags input (native methods keep working; `description` follows `noLang` and overrides media textformatters; `tags` choice keys must be case-insensitively unique). Other native `Pagefile`/`Pageimage` names are reserved.
+- **Native overrides:** Declaring `description` or `tags` overrides the native file description/tags input (native methods keep working; `description` follows `noLang`; `tags` choice keys must be case-insensitively unique). Each override uses its own textformatters. Other native `Pagefile`/`Pageimage` names are reserved.
 - **Scope & limits:** Bare dependencies (`showIf`/`requiredIf`) target file metadata; `parent.` targets the owning Object/Row/root; `root.` targets the Flex root. Custom metadata has no SQL selectors or sorting.
 
 ## Selectors
@@ -517,7 +517,7 @@ $pages->find('recipe.ingredient.price>=2.5');
 
 ## Inputfield settings
 
-Definitions accept native [[Inputfield]] settings. See each Inputfield's docs and the [examples](examples/README.md).
+Definitions accept native [[Inputfield]] settings. See the [examples](examples/README.md).
 
 | Setting | Purpose / values |
 | --- | --- |
@@ -564,15 +564,13 @@ Supports one property name and native `.count`. External sources must be rendere
 
 ### Textformatters
 
-- Text inputs (including TinyMCE, Email, URL, and custom scalar inputs) and media descriptions run configured `textformatters` after language resolution.
-- Omitting `textformatters` or setting `[]` leaves text **unescaped**; add `TextformatterEntities` for HTML-safe text.
+- Text inputs and native File/Image metadata support `textformatters`. Add `TextformatterEntities` for HTML-safe text output.
 - Formatters receive the real Page and a transient Field named `<flex_field>_<property>` (no database ID).
 - Setting `contentType >= FieldtypeTextarea::contentTypeHTML` enables HTML URL rewriting on save/load; adding `htmlOptions => [FieldtypeTextarea::htmlLinkAbstract]` tracks outgoing page links across moves/renames (TinyMCE alone does not enable this).
 
 ### Language modes
 
 - `useLanguages => true` requires `LanguageSupport` and `LanguageSupportFields`. `'auto'` enables multilingual mode on Text/Textarea/TinyMCE inputs when both modules are installed, otherwise falls back to plain strings. Ignored on non-text inputs.
-- Assigning a string to a multilingual property updates the current user's language and keeps other languages.
 - Switching a multilingual property back to plain mode reads the default language; **saving then discards the other translations**. Save once before uninstalling `LanguageSupport` to record the default language ID.
 
 ### Language Alternate Fields

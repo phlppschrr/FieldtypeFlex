@@ -91,18 +91,29 @@ final class FlexDependencies {
 			});
 		}
 		foreach($source->getAttributes() as $key => $value) $copy->attr($key, $value);
+		self::copyWrapAttributes($source, $copy);
 		// Text exports minlength as data-minlength and omits maxlength=0 for HTML.
 		// A processing copy needs the original semantic limits, not those defaults.
 		if($source instanceof InputfieldText) {
 			foreach(['minlength', 'maxlength'] as $key) $copy->attr($key, $source->attr($key));
 		}
 		if(method_exists($source, 'getOptions') && method_exists($copy, 'addOptions')) $copy->addOptions($source->getOptions());
+		if($source instanceof InputfieldSelect) $copy->setOptionAttributes($source->getOptionAttributes());
 		$copy->label = $source->label;
 		$copy->editable($source->editable());
 		// An ancestor form may currently be evaluating processing aliases.
 		foreach($source->flexDependencyConditions ?: [] as $key => $expression) $copy->set($key, $expression);
 		$copy->flexDependencyConditions = [];
 		return $copy;
+	}
+
+	/** Core appends wrapper classes itself; scoped IDs, conditions and transport belong to the editor. */
+	public static function copyWrapAttributes(Inputfield $source, Inputfield $copy): void {
+		foreach($source->wrapAttr() as $key => $value) {
+			$name = strtolower($key);
+			if(in_array($name, ['id', 'name', 'data-id', 'data-name', 'data-field-name', 'data-show-if', 'data-required-if'], true) || str_starts_with($name, 'data-flex-')) continue;
+			$copy->wrapAttr($key, $value);
+		}
 	}
 
 	/** Enforce the custom Toggle contract also on older supported native cores. */

@@ -114,6 +114,80 @@ try {
 		$wire->fields->save($native);
 		$defs = new FlexFieldDefs($f, $page, ['asset' => $settings]);
 		$same([], $defs->property('asset')['settings']['textformatters'], "$kind inherits an empty native formatter list without adding Entities");
+
+		// Store the same metadata on a real native field and all Flex cases.
+		$wire->user->language = $defaultLanguage;
+		$native->extensions = 'png';
+		$native->useTags = 1;
+		$native->outputFormat = FieldtypeFile::outputFormatSingle;
+		$wire->fields->save($native);
+		$template->fieldgroup->add($native);
+		$template->fieldgroup->save();
+		$page = $wire->pages->getFresh($id);
+		$page->of(false);
+		$media = $page->get($native->name);
+		$media->add($fixture);
+		$media->first()->description = $media->first()->tags = 'R&D';
+		$page->set($native->name, $media);
+		$page->save($native->name);
+		$entities = ['TextformatterEntities'];
+		$text = ['type' => 'text'];
+		$cases = [
+			'plain' => [],
+			'chain' => ['textformatters' => $entities],
+			'fallback' => ['entityEncode' => 1],
+			'chain_priority' => ['entityEncode' => 1, 'textformatters' => ['TextformatterStripTags']],
+			'tags_off' => ['useTags' => 0, 'entityEncode' => 1],
+			'own_desc' => ['textformatters' => $entities, 'customFields' => ['description' => $text]],
+			'own_tags' => ['entityEncode' => 1, 'customFields' => ['tags' => $text]],
+			'both_empty' => ['entityEncode' => 1, 'customFields' => ['description' => $text, 'tags' => $text]],
+			'both_explicit' => ['useTags' => 0, 'customFields' => ['description' => $text + ['textformatters' => $entities], 'tags' => $text + ['textformatters' => $entities]]],
+		];
+		$definitions = [];
+		foreach($cases as $key => $settings) {
+			$settings['customFields']['credit'] = $text + ['textformatters' => $entities];
+			$definitions[$key] = $settings + ['type' => $kind, 'extensions' => 'png', 'useTags' => 1, 'outputFormat' => 2];
+		}
+		$field = $createField('flex_metadata_format_' . $kind, $definitions);
+		$owner = $page->get($field->name);
+		foreach($definitions as $key => $_) {
+			$owner->$key->add($fixture);
+			$file = $owner->$key->first();
+			$file->description = $file->tags = $file->credit = 'R&D';
+		}
+		$page->save($field->name);
+		foreach($definitions as $key => $settings) {
+			$page = $wire->pages->getFresh($id);
+			$page->of(false);
+			$raw = $page->get($field->name);
+			$before = $raw->rawArray();
+			$same(['R&D', 'R&D'], [$raw->$key->first()->description, $raw->$key->first()->tags], "$kind/$key raw access");
+			// Isolate each native formatter pass: FieldtypeFile mutates its input.
+			$context = clone $native;
+			foreach(['useTags', 'textformatters', 'entityEncode'] as $setting) $context->set($setting, $settings[$setting] ?? null);
+			$oracle = $native->type->formatValue($page, $context, $page->get($native->name));
+			$page->of(true);
+			$formatted = $page->get($field->name);
+			$file = $formatted->$key;
+			foreach(['description', 'tags'] as $slot) {
+				$custom = $settings['customFields'][$slot] ?? null;
+				$expected = !$custom ? $oracle->$slot : (empty($custom['textformatters']) ? 'R&D' : 'R&amp;D');
+				$same($expected, $file->$slot, "$kind/$key/$slot formatted output");
+				if($custom) {
+					$same($expected, $file->getFieldValue($slot, true), "$kind/$key/$slot formatted API bridge");
+					$same('R&D', $file->getFieldValue($slot, false), "$kind/$key/$slot raw API bridge");
+					$same('R&D', (string) $file->metadataInputValue()->getUnformatted($slot), "$kind/$key/$slot raw editor value");
+				}
+			}
+			if(!isset($settings['customFields']['tags'])) $same($oracle->tagsArray, $file->tagsArray, "$kind/$key native tag array");
+			$same('R&amp;D', $file->credit, "$kind/$key unrelated custom formatter stays local");
+			$same($before, $formatted->rawArray(), "$kind/$key formatted reads preserve canonical metadata");
+			$same($before[$key]['items'][0], FlexMedia::describe($file, $file->assetId()), "$kind/$key direct export of formatted file preserves raw tags");
+		}
+		$page->of(false);
+		$page->save($field->name);
+		$same($before, $wire->pages->getFresh($id)->getUnformatted($field->name)->rawArray(), "$kind reread after formatted access and save remains raw");
+
 	}
 
 } finally {

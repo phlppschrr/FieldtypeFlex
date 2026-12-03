@@ -49,3 +49,26 @@ try {
 } finally {
 	$type->admin()->forget($draft);
 }
+
+// A PHP definition may configure options and their wrappers independently of input attributes.
+$source = $wire->modules->get('InputfieldSelect');
+$source->name = 'choice';
+$source->id = 'definition-id';
+$source->addOption('open', 'Open');
+$source->addOption('retired', 'Retired', ['disabled' => 'disabled', 'data-state' => 'archived']);
+$source->wrapAttr('data-sample', 'kept')->wrapAttr('class', 'sample-wrap');
+$source->wrapAttr('id', 'definition-wrap')->wrapAttr('data-flex-draft', 'definition-draft');
+$wrapper = $wire->wire(new InputfieldWrapper());
+$wrapper->add($source);
+$defs = new FlexFieldDefs($copyField, $page, $wrapper);
+$rendered = $defs->getInputfields(null, 'copy__');
+$other = $defs->getPropertyInputfield('choice');
+$other->setOptionAttributes('retired', []);
+$other->wrapAttr('data-sample', 'other');
+$dom = new \DOMDocument();
+$dom->loadHTML($rendered->render(), LIBXML_NOERROR | LIBXML_NOWARNING);
+$xpath = new \DOMXPath($dom);
+$select = '//select[@name="copy__choice" and @id="Inputfield_copy__choice"]';
+$same(1, $xpath->query($select . '/option[@value="retired" and @disabled and @data-state="archived"]')->length, 'fresh rendered Select retains native option attributes independently of sibling copies');
+$same(1, $xpath->query($select . '/option[@value="open" and not(@disabled)]')->length, 'enabled option stays enabled');
+$same(1, $xpath->query($select . '/ancestor::*[@id="wrap_Inputfield_copy__choice" and @data-sample="kept" and contains(concat(" ", @class, " "), " sample-wrap ") and not(@data-flex-draft)]')->length, 'developer wrapper attributes coexist with scoped Flex identity and transport');

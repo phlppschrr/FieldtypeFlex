@@ -31,11 +31,14 @@ Use `ddev exec php tests/run.php --list` to list suites, or select a subset with
 there are no ordering dependencies between suites. `ddev flex-test compatibility`
 compares actual saved native Fields with Flex properties, including Page dereferencing,
 access/unpublished states, languages, scalar values, option objects and media output modes.
+It compares direct PHP number assignments with native Integer and Float fields and
+checks that stored JSON still follows the existing load rules.
 `ddev flex-test formatting` also compares native text formatter chains with Flex, including
 explicit/inherited/empty lists, HTML output, multilingual values and nested rows.
-Its media formatter suite covers absent/explicit/empty and inherited description chains,
-single/collection output, language changes and fallback, raw exports, read-only
-unformatted views, nested images, variations and unchanged canonical metadata.
+Its media formatter suite covers explicit and inherited description chains, native
+tag formatting, the `entityEncode` fallback, and per-slot custom formatter lists.
+It also checks single and collection output, language fallback, raw exports,
+read-only unformatted views, nested images, and unchanged stored metadata.
 The formatting suite's `markup.php` compares native Textarea storage and wakeup,
 repeated roundtrips, target renames, subdirectory changes, hidden/nested Rows,
 languages, File/Image metadata, selective saves, stale conflicts and rollback.
@@ -66,7 +69,10 @@ The integration runner uses the same command in CI and local development. The po
 
 The CI workflow runs the integration suite and the available WireTests contract across its configured ProcessWire, PHP and database matrix. Its pinned core references are in scripts/processwire-3.0.259-ref.txt and scripts/processwire-ref.txt.
 
-## Language-alternate verification
+## Language verification
+
+`ddev flex-test languages` compares direct array assignments with loaded native
+multilingual fields, including omitted languages, explicit blanks, and empty arrays.
 
 `ddev flex-test languages` includes saved native alternate Fields as the oracle
 for Flex siblings. It compares language/default/fallback and output formatting,
@@ -351,6 +357,10 @@ that only marked rows were deleted through fresh PHP readback. Include unopened
 lazy rows so the bulk action does not require loading their bodies.
 
 ## File/Image custom metadata verification
+
+`ddev flex-test media` checks rename and duplication of accepted SVG originals
+within their Flex property. It also checks that raw paths and incomplete upload
+reservations cannot use this internal copy path.
 
 Run `ddev flex-test metadata` for direct/native bridge values, dates, languages,
 formatters, independent copies, selective saves, stale metadata, outer rollback,

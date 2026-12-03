@@ -22,7 +22,7 @@ trait FlexOwnedFile {
 		$description = $source !== $this ? $source->description($language, $value) : parent::description($language, $value);
 		if($source !== $this) return $description;
 		if($value !== null || is_array($language) || $language === true) return $description;
-		return $this->pagefiles->formatDescription($description);
+		return $this->pagefiles->formatMetadata('description', $description);
 	}
 
 	/** Apply the same output rules to native language-specific property reads. */
@@ -32,7 +32,7 @@ trait FlexOwnedFile {
 		if($source !== $this && ($key === 'tags' || preg_match('/^description\d*$/D', (string) $key))) return $source->get($key);
 		$value = parent::get($key);
 		return is_string($key) && preg_match('/^description\d+$/D', $key)
-			? $this->pagefiles->formatDescription((string) $value) : $value;
+			? $this->pagefiles->formatMetadata('description', (string) $value) : $value;
 	}
 
 	/**
@@ -171,8 +171,10 @@ trait FlexOwnedFile {
 		}
 		if(!$this->metadataSchema()->property((string) $name)) return null;
 		$formatted = $formatted ?? $this->pagefiles->metadataFormatted();
-		if($name === 'description') return $formatted ? $this->pagefiles->formatDescription($this->rawDescription(), true) : $this->rawDescription();
-		if($name === 'tags') return (string) $this->tags;
+		if($name === 'description' || $name === 'tags') {
+			$raw = $name === 'tags' ? $this->flexRawTags() : $this->rawDescription();
+			return $formatted ? $this->pagefiles->formatMetadata($name, $raw, true) : $raw;
+		}
 		if(!$this->flexValues) $this->hydrateCustomValues([], false);
 		if($formatted) return $this->flexValues->readFormatted((string) $name);
 		$value = $this->flexValues->getUnformatted((string) $name);
@@ -216,15 +218,31 @@ trait FlexOwnedFile {
 			}
 		}
 		if($schema->property('tags')) {
-			$raw['tags'] = $schema->property('tags')['multiple'] ? $this->tags(true) : $this->tags();
+			$raw['tags'] = $this->flexRawTags($schema->property('tags')['multiple'] ? true : null);
 		}
 		return new FlexValue($this->page, $this->field, $schema, $raw, $this->pagefiles->address() . '.' . $this->assetId());
 	}
 
-	public function tags($value = null) {
+	/** Unformatted native tags, including their native array representation for editors. @internal */
+	public function flexRawTags(?bool $asArray = null) {
 		$source = $this->metadataOriginal();
-		if($value !== null && !is_bool($value)) $this->assertMetadataWritable();
-		return $source !== $this ? $source->tags($value) : parent::tags($value);
+		return $source !== $this ? $source->flexRawTags($asArray) : parent::tags($asArray);
+	}
+
+	public function tags($value = null) {
+		if($value !== null && !is_bool($value)) {
+			$this->assertMetadataWritable();
+			return parent::tags($value);
+		}
+		if(!$this->pagefiles->metadataFormatted()) return $this->flexRawTags($value);
+		$raw = $this->flexRawTags();
+		$text = $this->pagefiles->formatMetadata('tags', $raw);
+		if($value === null) return $text;
+		if($text === $raw) return $this->flexRawTags($value);
+		// Native lowercase/key parsing for tagsArray and hasTag(), on a detached file.
+		$view = $this->wire(new Pagefile($this->pagefiles, ''));
+		$view->tags($text);
+		return $view->tags($value);
 	}
 
 	public function isChanged($what = '') {
@@ -258,27 +276,42 @@ trait FlexMediaCollection {
 	private bool $flexHydrating = true;
 	private array $pendingCopies = [];
 	private string $flexDraft = '';
-	private bool $rawDescriptions = false;
+	private bool $rawMetadata = false;
 	private ?FlexFieldDefs $flexMetadataSchema = null;
 
-	/** Run native description formatters against a transient property Field. @internal */
-	public function formatDescription(string $description, bool $force = false): string {
-		if(!$force && (!$this->formatted() || $this->rawDescriptions)) return $description;
-		$names = $this->metadataSchema()->property('description')['settings']['textformatters']
-			?? ($this->flexDefinition['settings']['textformatters'] ?? []);
-		if(!$names) return $description;
-		$field = $this->wire(new Field());
-		$field->type = $this->wire()->modules->get($this instanceof Pageimages ? 'FieldtypeImage' : 'FieldtypeFile');
-		$leaf = substr(strrchr('.' . $this->flexAddress, '.'), 1);
-		$field->name = $this->field->name . '_' . $leaf;
-		foreach($this->flexDefinition['settings'] ?? [] as $key => $value) {
-			if(!in_array($key, ['id', 'name', 'type', 'value', 'inheritField'], true)) $field->set($key, $value);
+	/** Format one metadata slot without mutating native files, collection membership or stored values. @internal */
+	public function formatMetadata(string $slot, string $value, bool $force = false): string {
+		if(!$force && !$this->metadataFormatted()) return $value;
+		$settings = $this->flexDefinition['settings'];
+		$custom = $this->metadataSchema()->property($slot);
+		if($custom) {
+			$names = $custom['settings']['textformatters'] ?? [];
+		} else {
+			if($slot === 'tags' && empty($settings['useTags'])) return $value;
+			$names = $settings['textformatters'] ?? [];
+			if(!$names && !empty($settings['entityEncode'])) $names = ['TextformatterEntities'];
 		}
+		if(!$names) return $value;
+		if($custom) {
+			$field = FlexMarkup::field($this->page, $this->field, $slot, $custom);
+		} else {
+			$field = $this->wire(new Field());
+			$field->type = $this->wire()->modules->get($this instanceof Pageimages ? 'FieldtypeImage' : 'FieldtypeFile');
+			$leaf = substr(strrchr('.' . $this->flexAddress, '.'), 1);
+			$field->name = $this->field->name . '_' . $leaf;
+			foreach($settings as $key => $setting) {
+				if(!in_array($key, ['id', 'name', 'type', 'value', 'inheritField'], true)) $field->set($key, $setting);
+			}
+		}
+		// Core writes each formatter result back through the native tags setter before the next.
+		$tagView = !$custom && $slot === 'tags' ? $this->wire(new Pagefile($this, '')) : null;
 		foreach($names as $name) {
 			$formatter = $this->wire()->modules->get($name);
-			if($formatter instanceof Textformatter) $formatter->formatValue($this->page, $field, $description);
+			if(!$formatter instanceof Textformatter) continue;
+			$formatter->formatValue($this->page, $field, $value);
+			if($tagView) $value = $tagView->tags($value);
 		}
-		return $description;
+		return $value;
 	}
 
 	/**
@@ -394,7 +427,7 @@ trait FlexMediaCollection {
 
 	/** Formatting state shared by direct metadata reads and native bridges. @internal */
 	public function metadataFormatted(): bool {
-		return $this->formatted() && !$this->rawDescriptions;
+		return $this->formatted() && !$this->rawMetadata;
 	}
 
 	/**
@@ -467,7 +500,7 @@ trait FlexMediaCollection {
 		if(!$this->page->id) throw new WireException($this->_('Save the owner page before importing Flex files'));
 	}
 
-	private function appendCopy(array $meta, string $source): Pagefile {
+	private function appendCopy(array $meta, string|Pagefile $source): Pagefile {
 		$this->requireSavedOwner();
 		$record = $this->field->type->media()->copy($this, $source, $meta['id'], $meta['basename']);
 		$meta['basename'] = $record['basename'];
@@ -940,15 +973,15 @@ trait FlexMediaCollection {
 		}
 		$view = $this->viewOf($visible);
 		$view->flexDraft = $this->flexDraft;
-		$view->rawDescriptions = false;
+		$view->rawMetadata = false;
 		$view->formatted(true);
 		return $view;
 	}
 
-	/** Bypass description formatting while retaining the view's mutation guards. @internal */
+	/** Bypass metadata formatting while retaining the view's mutation guards. @internal */
 	public function unformattedCollection() {
 		$view = clone $this;
-		$view->rawDescriptions = true;
+		$view->rawMetadata = true;
 		return $view;
 	}
 
@@ -968,7 +1001,7 @@ trait FlexMediaCollection {
 	private function viewOf(array $files) {
 		$items = $this->makeNew();
 		$items->flexHydrating = true;
-		$items->rawDescriptions = $this->rawDescriptions;
+		$items->rawMetadata = $this->rawMetadata;
 		foreach($files as $file) {
 			$hydrated = $items->hydrateFile(FlexMedia::describe($file, $file->assetId()));
 			$items->data[$hydrated->basename()] = $hydrated;
@@ -1047,7 +1080,7 @@ trait FlexMediaCollection {
 		$this->assertWritable();
 		$this->checkLimit(true);
 		$meta = FlexMedia::describe($file, bin2hex(random_bytes(16)));
-		$copy = $this->appendCopy($meta, $file->filename());
+		$copy = $this->appendCopy($meta, $file);
 		if($action === 'prepend') {
 			WireArray::prepend($copy);
 		} else if($file->pagefiles === $this && $this->get($file->basename()) === $file) {
@@ -1108,7 +1141,7 @@ trait FlexMediaCollection {
 		if($descriptions) {
 			$copy->description(true, $descriptions);
 		}
-		$copy->tags = (string) $file->tags;
+		$copy->tags = $file instanceof FlexPagefile || $file instanceof FlexPageimage ? $file->flexRawTags() : (string) $file->tags;
 		$filedata = $file->filedata();
 		if(is_array($filedata) && $filedata) {
 			$copy->filedata($filedata);
@@ -1234,7 +1267,7 @@ class FlexMedia extends Wire {
 			'id'                => $id,
 			'basename'          => $file->basename(),
 			'description'       => $descriptions,
-			'tags'              => (string) $file->tags,
+			'tags'              => $file instanceof FlexPagefile || $file instanceof FlexPageimage ? $file->flexRawTags() : (string) $file->tags,
 			'created'           => (int) ($liveFile ? $file->created : ($rawData['created'] ?? 0)),
 			'modified'          => (int) ($liveFile ? $file->modified : ($rawData['modified'] ?? 0)),
 			'created_users_id'  => (int) $file->created_users_id,
@@ -1453,13 +1486,15 @@ class FlexMedia extends Wire {
 	 * Validate and stage a readable local original in the target collection.
 	 *
 	 * @param Pagefiles $files
-	 * @param string $source
+	 * @param string|Pagefile $source Internal rename/duplicate can supply the actual original rather than an import path.
 	 * @param string $id Stable row or asset identity.
 	 * @param string $requested
 	 * @param bool $exactName Use an already selected rename target.
 	 * @return array
 	 */
-	public function copy(Pagefiles $files, string $source, string $id, string $requested, bool $exactName = false, string $state = 'staged'): array {
+	public function copy(Pagefiles $files, string|Pagefile $source, string $id, string $requested, bool $exactName = false, string $state = 'staged'): array {
+		$original = $source instanceof Pagefile ? $source : null;
+		if($original) $source = $original->filename();
 		if(str_contains($source, '://') || !is_file($source) || !is_readable($source)) {
 			throw new WireException($this->_('Media copy source is not a readable local file'));
 		}
@@ -1469,7 +1504,10 @@ class FlexMedia extends Wire {
 		}
 		// Uploaded images still pass the native InputfieldImage::fileAdded() immediately after staging
 		// (including its optional SVG/validator support); direct PHP imports retain their own byte check.
-		if($state !== 'uploading' && $files instanceof Pageimages && !getimagesize($source)) {
+		if($state !== 'uploading' && $files instanceof Pageimages && !getimagesize($source) && !(
+			$original instanceof FlexPageimage && strtolower(pathinfo($requested, PATHINFO_EXTENSION)) === 'svg'
+			&& $this->isRegisteredSvg($files, $original, $source)
+		)) {
 			throw new WireException($this->_('Invalid image file'));
 		}
 		$max = (int) ($files->definition()['settings']['maxFilesize'] ?? 0);
@@ -1505,6 +1543,33 @@ class FlexMedia extends Wire {
 			}
 		}
 		throw new WireException($this->_('Cannot reserve unique media filename'));
+	}
+
+	/** Reuse only an accepted original of this exact image property, never arbitrary SVG bytes. */
+	private function isRegisteredSvg(Pageimages $files, FlexPageimage $file, string $path): bool {
+		$name = $file->basename();
+		$folder = $files->page->filesManager()->path();
+		if($file->ext() !== 'svg' || $file->pagefiles !== $files || $files->get($name) !== $file
+			|| $path !== $folder . $name || is_link($path)) return false;
+		// Read the current physical reservation, including one created by an earlier unsaved rename.
+		$owner = $this->assetByName($files->page, $name);
+		if(!$owner || $owner['basename'] !== $name || (int) $owner['fields_id'] !== (int) $files->field->id
+			|| $owner['address'] !== $files->address()) return false;
+		$data = json_decode($owner['data'], true, 64, JSON_THROW_ON_ERROR);
+		if(($data['kind'] ?? '') !== 'image' || $folder !== $this->wire()->config->paths->files . ($data['directory'] ?? '')) return false;
+		if($owner['state'] === 'committed') return $owner['asset_id'] === $file->assetId();
+		// A bare reservation (even in this draft) is not evidence that these bytes were accepted.
+		if($owner['state'] !== 'staged' || $owner['draft'] !== $files->draft()) return false;
+		if($owner['asset_id'] === $file->assetId()) {
+			// Only finishUpload() records the full metadata for a staged upload; reserve() records just ID and name.
+			return $owner['draft'] !== '' && isset($data['meta']['filesize'])
+				&& $data['meta']['id'] === $file->assetId() && $data['meta']['basename'] === $name;
+		}
+		$from = $data['renameFrom'] ?? null;
+		if(($from['id'] ?? null) !== $file->assetId()) return false;
+		$saved = $this->assetByName($files->page, $from['basename']);
+		return $saved && $saved['state'] === 'committed' && $saved['asset_id'] === $file->assetId()
+			&& $saved['basename'] === $from['basename'] && $saved['fields_id'] === $owner['fields_id'] && $saved['address'] === $owner['address'];
 	}
 
 	/** Stage a rename under separate physical ownership until the field commits. */
@@ -1543,7 +1608,7 @@ class FlexMedia extends Wire {
 			if(!$conflict) break;
 			$name = self::numberedName($requested, $n + 1);
 		}
-		$record = $this->copy($files, $file->filename(), $stageId, $name, true);
+		$record = $this->copy($files, $file, $stageId, $name, true);
 		$copied = [$files->path() . $name];
 		try {
 			foreach($targets as $source => $target) {
