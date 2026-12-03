@@ -2,6 +2,10 @@
 
 ## WIP
 
+### Changed
+
+- Speed up adding, duplicating, and pasting rows in large nested Flex fields by validating existing row identities without rebuilding their values or media objects.
+
 ## 1.0.0-beta.9 - 2026-12-01
 
 ### Fixed

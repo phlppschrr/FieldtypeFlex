@@ -576,3 +576,48 @@ $second->save($target->name);
 $stale = $ajax($second, $target, $staleDraft, $paste('invalid', 'paste-end', [], $text));
 $same(true, $stale['error'], 'stale field revisions cannot receive pasted rows');
 $assert(str_contains($stale['message'], 'changed in another request'), 'stale draft reports the normal revision error');
+
+// Add uses the full editor order, including draft-created ancestors and siblings.
+$orderField = $createField('flex_clip_order', [
+	'groups' => ['type' => 'rows', 'types' => ['group' => ['children' => [
+		'items' => ['type' => 'rows', 'maxItems' => 3, 'types' => $notes],
+	]]]],
+]);
+$orderValue = $second->getUnformatted($orderField->name);
+$orderParent = $orderValue->groups->addRow('group');
+$orderA = $orderParent->items->addRow('note', ['text' => 'First']);
+$orderB = $orderParent->items->addRow('other', ['text' => 'Second']);
+$second->save($orderField->name);
+[, , , $orderDraft] = $render($second, $orderField);
+$addOrdered = static function(string $set, string $kind, array $active, array $all) use ($ajax, $second, $orderField, $orderDraft): array {
+	return $ajax($second, $orderField, $orderDraft, [
+		'flex_action' => 'add',
+		'flex_set' => $set,
+		'flex_type' => $kind,
+		'flex_order' => implode(',', $active),
+		'flex_orders' => json_encode($all, JSON_THROW_ON_ERROR),
+	]);
+};
+$parentId = $orderParent->rowId();
+$savedSet = $orderParent->address() . '.items';
+$savedOrder = [$orderB->rowId(), $orderA->rowId()];
+$addParent = $addOrdered('groups', 'group', [$parentId], ['groups' => [$parentId], $savedSet => $savedOrder]);
+$same(false, $addParent['error'], 'add accepts a reordered existing nested collection');
+$newParentId = $addParent['id'];
+$rootOrder = [$newParentId, $parentId];
+$draftSet = 'groups.' . $newParentId . '.items';
+$addChild = $addOrdered($draftSet, 'note', [], ['groups' => $rootOrder, $savedSet => $savedOrder, $draftSet => []]);
+$same(false, $addChild['error'], 'add resolves a collection beneath an unsaved parent');
+$newChildId = $addChild['id'];
+$addSibling = $addOrdered($draftSet, 'other', [$newChildId], ['groups' => $rootOrder, $savedSet => $savedOrder, $draftSet => [$newChildId]]);
+$same(false, $addSibling['error'], 'add recognizes an unsaved sibling in its collection');
+$withPendingRemoval = $addOrdered($savedSet, 'note', [$orderB->rowId()], ['groups' => $rootOrder, $savedSet => [$orderB->rowId()], $draftSet => [$newChildId, $addSibling['id']]]);
+$same(false, $withPendingRemoval['error'], 'add accepts the active order while an existing row is pending removal');
+$restoredOrder = [...$savedOrder, $withPendingRemoval['id']];
+$restoredOrders = ['groups' => $rootOrder, $savedSet => $restoredOrder, $draftSet => [$newChildId, $addSibling['id']]];
+$atLimit = $addOrdered($savedSet, 'note', $restoredOrder, $restoredOrders);
+$same(true, $atLimit['error'], 'an undone removal counts toward the maximum again');
+$afterOrderedAdds = $type->admin()->draft($orderDraft);
+$same($rootOrder, $afterOrderedAdds['orders']['groups'], 'the draft preserves the submitted parent order');
+$same([$orderB->rowId(), $withPendingRemoval['id']], $afterOrderedAdds['orders'][$savedSet], 'a rejected add leaves the prior draft order unchanged');
+$same($orderA->rowId(), $wire->pages->getFresh($second->id)->getUnformatted($orderField->name)->groups->first()->items->first()->rowId(), 'add leaves the saved order untouched until Page Edit saves');
