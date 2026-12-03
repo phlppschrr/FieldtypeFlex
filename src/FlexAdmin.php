@@ -1,5 +1,7 @@
 <?php namespace ProcessWire;
 
+require_once __DIR__ . '/FlexMediaOverwrite.php';
+
 /** Server-owned editor drafts and narrowly scoped admin requests. * @internal
  */
 class FlexAdmin extends Wire {
@@ -801,18 +803,29 @@ class FlexAdmin extends Wire {
 				}
 				$files = $input->value;
 				$files->draft($token);
+				$target = null;
+				if(!empty($files->definition()['settings']['overwrite'])) {
+					$name = $input->getWireUpload()->validateFilename(rawurldecode((string) $_SERVER['HTTP_X_FILENAME']));
+					if(!$name) throw new WireException($this->_('Invalid filename'));
+					$target = FlexMediaOverwrite::target($files, $name);
+				}
+				if($target) {
+					// Validate with the real File/Image input and all its constraints, but never on live bytes.
+					$input->value = $files->makeNew();
+					$input->value->draft($token);
+				}
 				$assetId = bin2hex(random_bytes(16));
 				$input->noAjax = 0; // Enable the native raw-body reader only for this isolated request.
-				$original = rawurldecode((string) $_SERVER['HTTP_X_FILENAME']);
-				$basename = $this->type->media()->uniqueName($page, basename($original), $assetId);
-				$this->type->media()->reserve($files, $assetId, $basename, 'uploading');
-				$_SERVER['HTTP_X_FILENAME'] = $basename;
+				$temp = $this->wire()->files->tempDir('FlexUpload-' . $assetId);
+				$input->destinationPath = $temp->get();
+				$input->flexUploadId = $assetId;
 				ob_start();
 				try {
 					$input->processInput($this->wire()->input->post);
 					$native = ob_get_contents();
 				} finally {
 					ob_end_clean();
+					$temp->remove();
 				}
 				if($input->getErrors()) {
 					throw new WireException(implode('; ', $input->getErrors()));
@@ -826,7 +839,8 @@ class FlexAdmin extends Wire {
 						}
 					}
 				}
-				$uploaded = $files->get($basename);
+				$record = $this->type->media()->asset($assetId);
+				$uploaded = $record ? $input->value->get($record['basename']) : null;
 				if(!$uploaded || !is_file($uploaded->filename())) {
 					throw new WireException($this->_('Native upload did not produce the reserved file'));
 				}
@@ -834,7 +848,22 @@ class FlexAdmin extends Wire {
 					throw new WireException($this->_('Invalid native upload response'));
 				}
 				$this->type->media()->finishUpload($uploaded);
-				$this->stageMedia($token, $address, $files);
+				if($target) {
+					$input->value = $files;
+					if($name !== $input->flexReceivedName) throw new WireException($this->_('Native upload filename does not match the overwrite target'));
+					$result = FlexMediaOverwrite::publish($target, $uploaded, $draft['hash'], function($file) use ($input, $files, $address, &$draft) {
+						$response = $input->overwriteResponse($file);
+						$draft['media'][$address] = $files->rawArray();
+						return $response;
+					});
+					// Retain the same editor session, all registered rows and other unsaved staged uploads.
+					$draft['hash'] = $result['hash'];
+					$this->put($token, $draft);
+					$response = $result['response'];
+					$this->type->media()->sweep($page, $field);
+				} else {
+					$this->stageMedia($token, $address, $files);
+				}
 			} else {
 				throw new WireException($this->_('Invalid Flex editor context'));
 			}

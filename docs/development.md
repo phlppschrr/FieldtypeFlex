@@ -365,8 +365,16 @@ empty multi-choice controls, dependencies, rename/duplicate/replacement, upload
 with initially blank required metadata and an image-dialog refresh after unsaved
 metadata changes. Verify native Core Original and Default/Konkat. Read saved JSON,
 asset identities and original/variation hashes independently; inspect console
-warnings/errors. The existing maxFiles=1 replacement stages the new file and
-preserves pending metadata; `overwrite` remains unsupported.
+warnings/errors. The ordinary maxFiles=1 replacement still stages the new file
+and preserves pending metadata.
+
+For `overwrite => true`, upload the same cleaned filename to a saved asset in
+the exact same property. Verify that bytes and metadata can be read back before
+Page Save, that the name and asset ID are unchanged, that other unsubmitted edits
+stay in the form, and that native image derivatives reflect the new original.
+Use a default property, a native field and a different Row to check that no
+unrelated asset is replaced. Numbered collisions and legacy names must remain
+distinct; aborting the final Page Save does not undo a successful overwrite.
 
 Include TinyMCE (normal and inline), pending edits across an image-dialog refresh,
 required-rich-text error recovery, Hidden transport, Markup-only definitions and

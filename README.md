@@ -43,7 +43,7 @@ Combine four composable structures inside a single Flex field:
 - **Smooth row & table workflows.** Add, duplicate, hide, reorder via drag-and-drop, and sort tables manually from column headers or automatically on save (`sortOnSave`).
 
 ### Media, languages & querying
-- **First-class files and images.** Returns ProcessWire-compatible `Pagefile` and `Pageimage` objects with resizing and per-file custom metadata fields.
+- **First-class files and images.** Returns ProcessWire-compatible `Pagefile` and `Pageimage` objects with resizing and per-file custom metadata fields. New uploads keep the cleaned filename when it is available. [Optional overwrite](API.md#opt-in-overwrite) updates an existing file at the same URL immediately.
 - **Multilingual & Language Alternates.** Supports ProcessWire's native multilingual inputs as well as sibling Language Alternate fields (such as `image` and `image_de`) with automatic fallback.
 - **Full ProcessWire selectors.** Find pages by properties inside Objects, Rows, and Tables — including nested values, block types, and row counts.
 
@@ -176,7 +176,7 @@ FieldtypeFlex is currently in beta — feature-complete for 1.0, with a focus on
 - Compound or table-backed fields (`Repeater`, `RepeaterMatrix`, `PageTable`, `Password`, or nested `Flex`) as Flex properties — though Flex fields work inside native Repeaters.
 - `CKEditor` (use `TinyMCE` instead).
 - Page-reference selector traversal from typed Rows, across multiple hops, or into unsupported target fields.
-- Media overwrite mode, native custom-field templates for files/images (use Flex `customFields` instead), and TinyMCE drag-and-drop uploads (which require a regular ProcessWire Image field as their target).
+- Native custom-field templates for files/images (use Flex `customFields` instead) and TinyMCE drag-and-drop uploads (which require a regular ProcessWire Image field as their target).
 
 See [API.md](API.md) for full compatibility details.
 

@@ -640,7 +640,7 @@ class FlexValue extends WireData implements \JsonSerializable {
 			$format = $def['settings']['outputFormat'];
 			$limit = $def['settings']['maxFiles'];
 			if($format === 2 || ($format === 0 && $limit === 1)) {
-				return $value->first() ?: null;
+				return $value->outputCollection(1)->first() ?: null;
 			}
 			return $value->outputCollection($limit);
 		}

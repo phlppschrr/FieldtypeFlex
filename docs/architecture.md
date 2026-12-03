@@ -242,9 +242,13 @@ because native ProcessWire CLI catches module exceptions.
 
 Media records use native Pagefile/Pageimage subclasses and remain owned by the actual ProcessWire Page and Flex Field, including inside native Repeater items. The canonical JSON stores registered asset identities; ownership records and the derived row projection support lifecycle and queries.
 
-Uploads, replacements and changes to original images use staged copies. Generated derivatives use the native variation-management dialog and may be deleted immediately without a field save; original ownership and canonical data remain unchanged. Flex validates field/property access, draft ownership and freshness, image-edit permission and CSRF for deletion. Native form actions and post-deletion redirects retain the draft and parent variation counter. PageEdit validates and processes the addressed native Inputfield, then saves field data and asset ownership transactionally. Cleanup removes only registered originals and variations that are no longer referenced, after the canonical save commits. Unknown files are retained. A failed page clone can be repaired from recorded source ownership with repairClonedFiles().
+Ordinary uploads, replacements and changes to original images use staged copies. Editor uploads validate bytes through the native input pipeline. A filename allocator retains the cleaned original name if it is free in the owning Page's shared files directory; an occupied name requires a numeric suffix. Existing filenames are not migrated. Generated derivatives use the native variation-management dialog and may be deleted immediately without a field save; original ownership and canonical data remain unchanged. Flex validates field/property access, draft ownership and freshness, image-edit permission and CSRF for deletion. Native form actions and post-deletion redirects retain the draft and parent variation counter. PageEdit validates and processes the addressed native Inputfield, then saves field data and asset ownership transactionally. Cleanup removes only registered originals and variations that are no longer referenced, after the canonical save commits. Unknown files are retained. A failed page clone can be repaired from recorded source ownership with repairClonedFiles().
 
-Page-version save/restore, native overwrite mode, custom media metadata templates and predefined tags are outside the current media contract.
+The optional per-property `overwrite` mode commits a matching editor upload immediately. It preserves the saved asset's metadata and logical identity. Only the exact saved property on the owning Page can be overwritten; no other draft edits are committed. After an image overwrite, derivatives no longer represent the stored bytes and are invalidated. Changes to unrelated `filedata` do not invalidate variations. The swap uses same-filesystem moves with a temporary recovery copy. Validation and caught save failures restore the old bytes; it is not an atomic transaction across the filesystem and database if the host stops during the swap.
+
+Direct API imports need a saved Page ID. Deferred copies still serve owner reassignment and the native page clone lifecycle.
+
+Page-version save/restore, custom media metadata templates and predefined tags are outside the current media contract.
 
 Rename separates logical identity from physical staging. A free native-sanitized
 basename is used exactly; page files, Flex reservations and target image variations
@@ -253,8 +257,7 @@ and variations and records the stable source ID and baseline basename. During th
 canonical field transaction, validated staging receives that stable ID; the former
 physical record receives a cleanup ID and becomes pending deletion. Rollback restores
 both ownership records and canonical names. Superseded unsaved staging expires through
-the normal conservative collector. Upload, replacement and duplication naming is
-unchanged. No schema or canonical-envelope change is required.
+the normal conservative collector. No canonical-envelope change is required.
 
 ## Resource and compatibility limits
 

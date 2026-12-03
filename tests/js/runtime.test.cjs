@@ -515,6 +515,19 @@ test('upload replaces maxFiles=1 item and retains pending metadata', async () =>
     assert.equal(h.calls[0].headers['X-FILENAME'],'new.png'); assert.equal(h.calls[0].headers['X-TOKEN'],'secret'); assert.equal(h.document.querySelectorAll('.InputfieldImageList > li').length,1);
     assert.equal(h.document.querySelector('[name="caption__new__text"]').value,'Pending'); assert.equal(h.document.querySelector('.flex-upload-status'),null); assert(h.document.querySelector('.InputfieldImage').matches('.InputfieldStateChanged')); h.close();
 });
+test('overwrite updates only the matching stable media item in place and keeps pending metadata and order', async () => {
+    const file = (id, tag) => `<li id="file_${id}"><input name="sort_${id}" value="8"><input name="tags_${id}" value="${tag}"></li>`;
+    const field = `<div class="Inputfield InputfieldFile"><div class="InputfieldContent"><ul class="InputfieldFileList">${file('first','one')}${file('second','two')}${file('third','three')}</ul><div data-flex-upload="1" data-posturl="/upload"><input type="file"></div></div></div>`;
+    const h = await harness(field, {internals: true, response: async () => ({ok:true,json:async () => [{overwrite:1, markup:file('second','server')}]})});
+    const old = h.document.querySelector('#file_second'), sibling = h.document.querySelector('#file_first');
+    old.querySelector('[name="tags_second"]').value = 'edited';
+    old.querySelector('[name="sort_second"]').value = '2';
+    await h.flex.test.upload(h.document.querySelector('[type="file"]'), [new h.window.File(['bytes'],'second.txt')]);
+    assert.deepEqual([...h.document.querySelectorAll('.InputfieldFileList > li')].map(li=>li.id), ['file_first','file_second','file_third']);
+    assert.equal(h.document.querySelector('#file_first'), sibling); assert.notEqual(h.document.querySelector('#file_second'), old);
+    assert.equal(h.document.querySelector('[name="tags_second"]').value, 'edited'); assert.equal(h.document.querySelector('[name="sort_second"]').value, '2');
+    assert.equal(h.document.querySelector('.flex-upload-status'),null); h.close();
+});
 test('media refresh preserves pending controls and native CustomEvent transport', async () => {
     const inner = `${metadata()}<div data-flex-upload="1" data-fieldname="content" data-flex-draft="draft" data-flex-path="images" data-posturl="/render"></div>`;
     const h = await harness(`<div class="Inputfield"><div class="InputfieldContent">${inner}</div></div>`, {response:async () => ({ok:true,json:async () => ({html:inner.replace('value="Pending"','value="Server"')})})});

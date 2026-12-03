@@ -45,7 +45,7 @@ Examples assume the `ProcessWire` namespace, a saved editable Page, and a Flex f
 | `object` | `FlexValue` | `FlexValue` with formatted children | Nested map |
 | `table` | `FlexValue` (`rows`, `headers`) | Same with visible formatted rows | Nested map |
 | `rows` | `FlexRows` of `FlexRow` | Visible rows with formatted values | Row list |
-| File / Image | `FlexFiles` / `FlexImages` | Collection, `Pagefile`/`Pageimage`, or `null` | File metadata list |
+| File / Image | `FlexFiles` / `FlexImages` | Visible files as a collection, `Pagefile`/`Pageimage`, or `null` | File metadata list |
 
 ### Output formatting and serialization
 
@@ -389,8 +389,8 @@ if($image) echo $image->size(1200, 700)->url;
 $images = $page->content->getUnformatted('hero'); // FlexImages
 ```
 
-- `maxFiles => 0` means unlimited. Lowering `maxFiles` below existing files still loads the collection and caps formatted output to `maxFiles`.
-- Native image `size()`, `width()`, `height()`, `crop()`, `focus()`, and Variations work as usual. Deleting a variation is immediate; originals are committed when the field saves.
+- `maxFiles => 0` means unlimited. Lowering `maxFiles` below existing files still loads the collection and caps formatted output to `maxFiles`. Files marked with `hidden(true)` are skipped before selecting the first file or applying the output limit. They remain in unformatted reads; hiding does not restrict direct URL access.
+- Native image `size()`, `width()`, `height()`, `crop()`, `focus()`, and Variations work as usual. Deleting a variation is immediate. Metadata unrelated to the image contents or focus does not invalidate existing variations.
 
 ### Adding, saving, and ownership
 
@@ -400,8 +400,9 @@ $page->content->downloads->add('/absolute/path/to/document.pdf');
 $page->save('content');
 ```
 
-- `add()` accepts readable local paths or `http://`/`https://` URLs (for example `$page->content->hero->add('https://example.com/images/hero.jpg')`, downloaded via `WireHttp::download()` and validated for extension, `maxFilesize`, image integrity, and `Sanitizer::validateFile()`). Other URL schemes are rejected.
-- New, replaced, renamed, and deleted originals stay staged until the owning field saves. Cross-owner assignment and Row duplication create independent copies.
+- Save a newly created Page before calling `add()`. The Page needs an ID, not published status. `add()` accepts readable local paths, Pagefile objects and `http://`/`https://` URLs; other URL schemes are rejected.
+- New originals use a ProcessWire-cleaned filename. If that name is already in use on the same Page, Flex adds a numeric suffix (for example `photo-1.jpg`). Existing filenames and URLs are not migrated.
+- Ordinary uploads, replacements, renames and deletions are staged until the owning field saves. Ordinary replacement may change the URL. Cross-owner assignment and Row duplication create independent copies.
 
 | Operation | Behavior |
 | --- | --- |
@@ -411,8 +412,18 @@ $page->save('content');
 | `$type->saveFile($page, $field, $file, $columns = []): bool` | Save selected metadata columns (`description`, `tags`, `filedata`, `values`, `modified`, `modified_users_id`); empty saves all, unknown columns are ignored |
 
 - Default `extensions`: ProcessWire's standard file list (`pdf doc docx xls xlsx gif jpg jpeg png`) for `file`; `jpg jpeg gif png` for `image` (add `webp` explicitly if needed). `maxFilesize` is in bytes (`0` = no extra limit).
-- Unsupported: overwrite mode, `unzip`, property `useLanguages` (use `noLang` for descriptions), predefined tags, native custom-field templates, string output, and TinyMCE drag-and-drop uploads into Flex images.
+- Unsupported: `unzip`, property `useLanguages` (use `noLang` for descriptions), predefined tags, native custom-field templates, string output, and TinyMCE drag-and-drop uploads into Flex images.
 - See [[Pagefiles]], [Pagefile](https://processwire.com/api/ref/pagefile/), and [Pageimage](https://processwire.com/api/ref/pageimage/) for standard methods.
+
+### Opt-in overwrite
+
+Set `overwrite => true` on a File or Image property to let an editor upload replace an existing, saved file with the same cleaned filename **in that property**. This option is off by default. For example, add `'overwrite' => true` to the `hero` definition above.
+
+- A successful overwrite is committed on upload, before the next Page Save. Leaving the editor without saving does not undo it. It keeps the file's URL and metadata. Image variations from the old bytes are invalidated.
+- An upload with a filename owned outside the current property is rejected. Matching uses the stored filename, including any suffix.
+- Uploads with a free filename and PHP `add()` / `replaceFile()` are staged until the owning field saves.
+- As in Core, a collection with `maxFiles > 1` that is already full does not accept uploads, including an overwrite. Single-file properties can still accept replacements.
+- Immediate overwrite needs the site's temporary files and Page assets on the same filesystem. If not, it rejects the overwrite rather than falling back to an unsafe write.
 
 ### Per-file custom fields
 

@@ -2,9 +2,21 @@
 
 ## WIP
 
+## 1.0.0-beta.10 - 2026-12-03
+
+### Added
+
+- Optional per-property overwrite for editor uploads with the same saved filename.
+
 ### Changed
 
 - Speed up adding, duplicating, and pasting rows in large nested Flex fields by validating existing row identities without rebuilding their values or media objects.
+- Preserve cleaned names for new media and number collisions. Existing filenames are unchanged.
+- Require a saved Page before direct API imports.
+
+### Fixed
+
+- Omit hidden media from formatted values and retain image variations when unrelated metadata changes.
 
 ## 1.0.0-beta.9 - 2026-12-01
 
