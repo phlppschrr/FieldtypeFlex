@@ -139,13 +139,33 @@ class FlexAdmin extends Wire {
 	private function loadRow(string $token, string $set, string $id, FlexValue $parent, string $name, bool $includeMedia = true): FlexRow {
 		$draft = $this->draft($token);
 		$row = $parent->getUnformatted($name)->getById($id);
-		$raw = $row ? $row->envelope() : ($draft['rows'][$set][$id] ?? null);
-		if(!is_array($raw) || ($raw['id'] ?? '') !== $id || !is_string($raw['type'] ?? null) || !is_array($raw['values'] ?? null)) {
-			throw new WirePermissionException($this->_('Invalid Flex editor context'));
-		}
+		$raw = $row ? $row->envelope() : $this->draftRowEnvelope($draft, $set, $id);
 		$schema = $parent->definitions()->rowType($name, $raw['type'])['schema'];
 		$copy = new FlexRow($parent->ownerPage(), $parent->ownerField(), $schema, $set, $id, $raw['type'], $raw['values'], FlexPath::rowHidden($raw));
 		return $includeMedia ? $this->overlay($token, $copy) : $copy;
+	}
+
+	/** Read a registered row envelope without constructing its value tree. */
+	private function draftRowEnvelope(array $draft, string $set, string $id): array {
+		$raw = $draft['rows'][$set][$id] ?? null;
+		if(!is_array($raw) || ($raw['id'] ?? '') !== $id || !is_string($raw['type'] ?? null) || !is_array($raw['values'] ?? null)) {
+			throw new WirePermissionException($this->_('Invalid Flex editor context'));
+		}
+		return $raw;
+	}
+
+	/** Orders need membership, not copies of already hydrated rows and their media. */
+	private function validateOrderIds(string $set, array $ids, FlexValue $parent, string $name, array $draft): void {
+		$rows = $parent->getUnformatted($name);
+		foreach($ids as $id) {
+			if(!is_string($id)) {
+				throw new WirePermissionException($this->_('Invalid Flex editor context'));
+			}
+			if($rows->getById($id)) continue;
+			$raw = $this->draftRowEnvelope($draft, $set, $id);
+			$parent->definitions()->rowType($name, $raw['type']);
+			FlexPath::rowHidden($raw);
+		}
 	}
 
 	/** Resolve a collection including new, server-registered ancestors. */
@@ -701,9 +721,7 @@ class FlexAdmin extends Wire {
 				[$parent, $setName, $definition] = $this->collection($token, $set, $value, true);
 				$order = (string) $this->wire()->input->post('flex_order');
 				$ids = $order === '' ? [] : explode(',', $order);
-				foreach($ids as $rowId) {
-					$this->row($token, $set, $rowId, $value);
-				}
+				$this->validateOrderIds($set, $ids, $parent, $setName, $draft);
 				if(count(array_unique($ids)) !== count($ids)) {
 					throw new WireException($this->_('Duplicate row in request'));
 				}
@@ -720,13 +738,8 @@ class FlexAdmin extends Wire {
 					if(!is_string($address) || !is_array($orderIds) || !array_is_list($orderIds) || count(array_unique($orderIds, SORT_REGULAR)) !== count($orderIds)) {
 						throw new WirePermissionException($this->_('Invalid Flex editor context'));
 					}
-					$this->collection($token, $address, $value, true);
-					foreach($orderIds as $rowId) {
-						if(!is_string($rowId)) {
-							throw new WirePermissionException($this->_('Invalid Flex editor context'));
-						}
-						$this->row($token, $address, $rowId, $value, false);
-					}
+					[$orderParent, $orderName] = $address === $set ? [$parent, $setName] : $this->collection($token, $address, $value, true);
+					$this->validateOrderIds($address, $orderIds, $orderParent, $orderName, $draft);
 				}
 				$position = count($ids);
 				if($action === 'paste-above' || $action === 'paste-below') {
