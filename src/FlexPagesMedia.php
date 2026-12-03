@@ -33,6 +33,7 @@ final class FlexPagesMedia extends Wire {
 			'sha256' => $hash,
 			'descriptions' => $descriptions,
 			'tags' => (string) $file->tags,
+			'hidden' => $file->hidden(),
 			'focus' => $focus,
 		];
 	}
@@ -59,7 +60,7 @@ final class FlexPagesMedia extends Wire {
 			if(!is_array($item) || !is_string($item['sha256'] ?? null) || !preg_match('/^[0-9a-f]{64}$/D', $item['sha256'])
 				|| !is_string($item['tags'] ?? null) || str_contains($item['tags'], "\0")
 				|| !is_array($item['values'] ?? null) || array_intersect_key($item['values'], ['description' => true, 'tags' => true])
-				|| !array_key_exists('focus', $item)) {
+				|| !is_bool($item['hidden'] ?? null) || !array_key_exists('focus', $item)) {
 				throw $this->failure($filePath, $this->_('Invalid Flex file descriptor.'));
 			}
 			$name = $this->filename($files, $item['name'] ?? null, $filePath);
@@ -69,6 +70,8 @@ final class FlexPagesMedia extends Wire {
 			if($existing) $used[$existing->assetId()] = true;
 			$meta['description'] = $this->descriptions($item['descriptions'] ?? null, $meta['description'] ?? [], (bool) $files->field->noLang, $filePath);
 			$meta['tags'] = $item['tags'];
+			if($item['hidden']) $meta['filedata']['_hide'] = true;
+			else unset($meta['filedata']['_hide']);
 			$focus = $this->focus($files, $item['focus'], $filePath);
 			if($focus !== null) $meta['filedata']['focus'] = $focus;
 			else unset($meta['filedata']['focus']);

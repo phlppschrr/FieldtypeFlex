@@ -28,6 +28,7 @@ $source->heading = 'Imported title';
 $source->documents->add($firstDoc);
 $source->documents->add($secondDoc);
 $source->documents->first()->description(null, 'First description');
+$source->documents->first()->hidden(true);
 $source->documents->first()->setFieldValue('credit', 'First author');
 $source->documents->last()->description(null, 'Second description');
 $source->documents->last()->setFieldValue('credit', 'Second author');
@@ -36,6 +37,7 @@ $sourceImage = $source->images->first();
 $sourceImage->description(null, 'Source image');
 $sourceImage->description($language, 'Bildbeschreibung');
 $sourceImage->tags = 'hero';
+$sourceImage->hidden(true);
 $sourceImage->focus(25.5, 70.25, 0);
 $sourceImage->setFieldValue('credit', [$defaultLanguage->name => 'Photographer', $language->name => 'Fotografin']);
 $page->save($name);
@@ -44,6 +46,7 @@ $target = $second->getUnformatted($name);
 $target->heading = 'Existing title';
 $target->documents->add($renamedDoc);
 $target->documents->add($otherRenamedDoc);
+$target->documents->last()->hidden(true);
 $target->images->add($imagePath);
 $second->save($name);
 
@@ -67,6 +70,8 @@ $items->add($wire->pages->getFresh($id));
 $export = json_decode($importer->exportJSON($items, ['fieldNames' => ['title', $name]]), true, 512, JSON_THROW_ON_ERROR);
 $data = json_decode($export['pages'][0]['data'][$name], true, 512, JSON_THROW_ON_ERROR);
 $same(hash_file('sha256', $firstDoc), $data['values']['documents']['value'][0]['sha256'], 'native export describes the original by checksum');
+$same([true, false], array_column($data['values']['documents']['value'], 'hidden'), 'export distinguishes hidden and visible files');
+$same(true, $data['values']['images']['value'][0]['hidden'], 'export preserves hidden images');
 $sourceUrl = $data['values']['images']['value'][0]['url'];
 $assert(str_ends_with($sourceUrl, '/' . $sourceImage->basename()), 'native export includes the original image URL');
 $same('Bildbeschreibung', $data['values']['images']['value'][0]['descriptions'][$language->name], 'native export keeps media descriptions by language name');
@@ -119,7 +124,10 @@ try {
 	$same('First author', $imported->documents->first()->getFieldValue('credit', false), 'first identical file retains its own custom metadata');
 	$same('Second author', $imported->documents->last()->getFieldValue('credit', false), 'second identical file retains its own custom metadata');
 	$same('Second description', $imported->documents->last()->rawDescription(), 'ordinary file description survives');
+	$same(true, $imported->documents->first()->hidden(), 'import hides a previously visible file');
+	$same(false, $imported->documents->last()->hidden(), 'import unhides a previously hidden file');
 	$importedImage = $imported->images->first();
+	$same(true, $importedImage->hidden(), 'import preserves the hidden image flag');
 	$same($imageId, $importedImage->assetId(), 'existing Image retains destination asset identity');
 	$same(hash_file('sha256', $imagePath), hash_file('sha256', $importedImage->filename()), 'image bytes agree with the source checksum');
 	$same('Bildbeschreibung', $importedImage->rawDescription($language), 'image alternate description persists');
@@ -132,6 +140,15 @@ try {
 	$expected = $imported->rawArray();
 	$same([], $import($data, $second->path(), true)->warnings('array'), 'confirmed media reimport succeeds');
 	$same($expected, $read()->rawArray(), 'confirmed reimport is idempotent');
+
+	foreach([null, 'false'] as $hidden) {
+		$bad = $data;
+		if($hidden === null) unset($bad['values']['images']['value'][0]['hidden']);
+		else $bad['values']['images']['value'][0]['hidden'] = $hidden;
+		$rejected = $import($bad, $second->path(), true);
+		$assert(str_contains($rejected->warnings('string'), 'images.1'), 'missing or non-boolean hidden flag is rejected');
+		$same($expected, $read()->rawArray(), 'invalid visibility leaves existing media unchanged');
+	}
 
 	$bad = $data;
 	$bad['values']['heading']['value'] = 'Rejected change';
