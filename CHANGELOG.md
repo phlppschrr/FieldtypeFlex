@@ -2,6 +2,19 @@
 
 ## WIP
 
+### Added
+
+- Optional per-property overwrite for editor uploads with the same saved filename.
+
+### Changed
+
+- Preserve cleaned names for new media and number collisions. Existing filenames are unchanged.
+- Require a saved Page before direct API imports.
+
+### Fixed
+
+- Omit hidden media from formatted values and retain image variations when unrelated metadata changes.
+
 ## 1.0.0-beta.9 - 2026-12-01
 
 ### Fixed

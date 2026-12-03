@@ -43,7 +43,13 @@ trait FlexMediaInput {
 	 * @return string
 	 */
 	public function ___render() {
-		$html = parent::___render();
+		// Native overwrite indicators are presentation only. WireUpload never gets overwrite access.
+		$this->overwrite = !empty($this->value->definition()['settings']['overwrite']);
+		try {
+			$html = parent::___render();
+		} finally {
+			$this->overwrite = 0;
+		}
 		if($this instanceof InputfieldImage) {
 			$html = str_replace("class='InputfieldImageUpload'", "class='InputfieldImageUpload InputfieldImageInitUpload'", $html);
 		}
@@ -169,7 +175,29 @@ trait FlexMediaInput {
 		return $before !== null && $before !== FlexMedia::describe($file, $file->assetId());
 	}
 
+	/** Render the replacement against the stable item (not its disposable validation copy). */
+	public function overwriteResponse(Pagefile $file): array {
+		$this->currentItem = $file;
+		$this->ajaxResponses = [];
+		$this->overwrite = 1;
+		try {
+			$index = array_search($file->basename(), array_keys($this->value->getArray()), true);
+			$this->ajaxResponse(false, $this->_('Replaced file:') . ' ' . $file->basename(), $file->url(), $file->filesize(),
+				$this->fileAddedGetMarkup($file, $index === false ? 0 : $index));
+			return $this->ajaxResponses;
+		} finally {
+			$this->overwrite = 0;
+		}
+	}
+
 	protected function ___processInputAddFile($filename) {
+		if($this->flexUploadId) {
+			// WireUpload has finished in a private request directory. Only the reserved,
+			// exclusively created Flex copy is ever installed in the shared public directory.
+			$this->flexReceivedName = $filename;
+			$record = $this->value->field->type->media()->copy($this->value, $this->destinationPath . $filename, $this->flexUploadId, $filename, false, 'uploading');
+			$filename = $record['basename'];
+		}
 		$metadata = null;
 		// Only replace a single existing file; collections above a lowered maxFiles must be reduced explicitly.
 		if((int) $this->maxFiles === 1 && count($this->value) === 1) {

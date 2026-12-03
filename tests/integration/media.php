@@ -190,17 +190,14 @@ foreach(['Äpfel & Öl.png', 'photo.__detail.png', str_repeat('a', 150) . '.png'
 	$uploadFiles = $uploadValue->hero;
 	$uploadFiles->draft($type->admin()->open($uploadValue, $mediaName));
 	$uploadId = bin2hex(random_bytes(16));
-	$reservedName = $type->media()->uniqueName($page, $uploadName, $uploadId);
-	$type->media()->reserve($uploadFiles, $uploadId, $reservedName, 'uploading');
 	$nativeUpload = $wire->wire(new WireUpload('flex_upload_test'));
-	$nativeName = $nativeUpload->validateFilename($reservedName, ['png']);
-	$nativePath = $trackFile($page->filesManager()->path() . $nativeName);
+	$nativeName = $nativeUpload->validateFilename($uploadName, ['png']);
 	try {
-		copy($imageFixture, $nativePath);
-		$uploadFiles->add($nativeName);
+		$record = $type->media()->copy($uploadFiles, $imageFixture, $uploadId, $nativeName, false, 'uploading');
+		$uploadFiles->add($record['basename']);
 		$type->media()->finishUpload($uploadFiles->first());
 		$same($uploadId, $uploadFiles->first()->assetId(), 'native upload filename retains its reserved Flex identity');
-		$same($reservedName, $nativeName, 'reserved filename survives native upload normalization');
+		$same($nativeName, $record['basename'], 'free filenames match native upload normalization');
 	} finally {
 		$type->media()->abandon($uploadId, $page, $media, $uploadFiles->draft());
 	}
@@ -674,30 +671,26 @@ try {
 	$reloadedRemote = $wire->pages->getFresh($id)->getUnformatted($remoteField->name);
 	$same(file_get_contents($fixtureFile), file_get_contents($reloadedRemote->docs->first()->filename()), 'remote HTTP file URL persists exact bytes');
 	$same(file_get_contents($imageFixture), file_get_contents($reloadedRemote->photos->first()->filename()), 'remote HTTP image URL persists exact bytes');
-	// P1/P2: Same-basename remote downloads on an unsaved page keep isolated temp paths even when removed from a clone.
+	// Direct imports need a saved page, unlike assigning an existing collection to a new owner.
 	$unsaved = new Page();
 	$unsaved->template = $template;
 	$unsaved->parent = $wire->pages->get(1);
 	$unsaved->name = 'flex-unsaved-remote-' . bin2hex(random_bytes(4));
 	$unsaved->title = 'Unsaved Remote Test';
 	$unsavedVal = $unsaved->getUnformatted($remoteField->name);
-	$unsavedVal->docs->add("http://127.0.0.1:{$port}/a/same.txt");
-	$unsavedVal->docs->add("http://127.0.0.1:{$port}/b/same.txt");
-	$clonedDocs = clone $unsavedVal->docs;
-	$clonedDocs->remove($clonedDocs->first());
-	// P3: Cloning fails immediately if a pending temp source file is missing on disk.
-	$refPending = new \ReflectionProperty(FlexFiles::class, 'pendingCopies');
-	$refPending->setAccessible(true);
-	foreach($refPending->getValue($clonedDocs) as $pendingPath) {
-		if(is_file($pendingPath)) unlink($pendingPath);
+	foreach([$fixtureFile, $reloadedRemote->docs->first(), "http://127.0.0.1:{$port}/missing/same.txt"] as $source) {
+		$throws(fn() => $unsavedVal->docs->add($source), 'local, Pagefile and URL imports reject an unsaved owner before staging', WireException::class, 'Save the owner page before importing');
 	}
-	$throws(fn() => clone $clonedDocs, 'cloning a collection with a missing pending temp file fails immediately', WireException::class, 'Unable to clone pending media file');
-	$throws(fn() => $unsavedVal->docs->add("http://127.0.0.1:{$port}/missing/same.txt"), 'failed same-basename download throws without damaging prior pending download');
+	$same(0, count($unsavedVal->docs), 'rejected imports leave no pending files');
 	$unsaved->save();
 	try {
-		$savedUnsavedDocs = array_values($wire->pages->getFresh($unsaved->id)->getUnformatted($remoteField->name)->docs->getArray());
-		$same(2, count($savedUnsavedDocs), 'both same-basename remote downloads on unsaved page persist even after removing from a clone');
-		$same(['FIRST-SAME-BASENAME', 'SECOND-SAME-BASENAME'], array_map(static fn($f) => file_get_contents($f->filename()), $savedUnsavedDocs), 'same-basename remote downloads keep independent bytes');
+		$savedDocs = $unsaved->getUnformatted($remoteField->name)->docs;
+		$savedDocs->add("http://127.0.0.1:{$port}/a/same.txt");
+		$savedDocs->add("http://127.0.0.1:{$port}/b/same.txt");
+		$unsaved->save($remoteField->name);
+		$saved = array_values($wire->pages->getFresh($unsaved->id)->getUnformatted($remoteField->name)->docs->getArray());
+		$same(['same.txt', 'same-1.txt'], array_map(static fn($f) => $f->basename(), $saved), 'saved-page imports keep the name until a collision');
+		$same(['FIRST-SAME-BASENAME', 'SECOND-SAME-BASENAME'], array_map(static fn($f) => file_get_contents($f->filename()), $saved), 'repeated basename never shares or replaces bytes');
 	} finally {
 		$wire->pages->delete($unsaved, true);
 	}

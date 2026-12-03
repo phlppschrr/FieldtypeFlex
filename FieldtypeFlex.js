@@ -1587,16 +1587,20 @@
             upload2.before(list);
             all(field, ".InputfieldFileListPlaceholder").forEach((item2) => item2.remove());
           }
-          const replacement = Number(field.querySelector(".InputfieldFileMaxFiles, .InputfieldImageMaxFiles")?.value) === 1;
-          const metadata = replacement ? mediaMetadata(list) : null;
-          if (replacement) {
-            classic.destroyEditors(list);
-            all(list, ":scope > li").forEach((item2) => item2.remove());
-          }
           const fresh = parseHTML(item.markup);
-          list.append(fresh);
+          const single = Number(field.querySelector(".InputfieldFileMaxFiles, .InputfieldImageMaxFiles")?.value) === 1;
+          const previous = item.overwrite ? all(list, ":scope > li").find((entry) => fresh.id !== "" && entry.id === fresh.id) : single ? list.querySelector(":scope > li") : null;
+          if (item.overwrite && !previous) throw new Error(message("unableToRefreshImage", "Unable to refresh image"));
+          const metadata = previous ? mediaMetadata(previous) : null;
+          if (previous) {
+            const order2 = previous.querySelector('input[name^="sort_"]');
+            const nextOrder = fresh.querySelector('input[name^="sort_"]');
+            if (order2 && nextOrder) nextOrder.value = order2.value;
+            classic.destroyEditors(previous);
+            previous.replaceWith(fresh);
+          } else list.append(fresh);
           await activateScripts(fresh, response);
-          if (metadata) restoreMediaMetadata(fresh, metadata, true);
+          if (metadata) restoreMediaMetadata(fresh, metadata, !item.overwrite);
         }
         field.classList.remove("InputfieldFileEmpty");
         field.classList.add("InputfieldStateChanged");

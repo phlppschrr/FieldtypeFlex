@@ -257,7 +257,6 @@ trait FlexMediaCollection {
 	private array $flexDefinition;
 	private bool $flexHydrating = true;
 	private array $pendingCopies = [];
-	private array $pendingTempDirs = [];
 	private string $flexDraft = '';
 	private bool $rawDescriptions = false;
 	private ?FlexFieldDefs $flexMetadataSchema = null;
@@ -464,14 +463,14 @@ trait FlexMediaCollection {
 		return $file;
 	}
 
+	private function requireSavedOwner(): void {
+		if(!$this->page->id) throw new WireException($this->_('Save the owner page before importing Flex files'));
+	}
+
 	private function appendCopy(array $meta, string $source): Pagefile {
-		if($this->page->id) {
-			$record = $this->field->type->media()->copy($this, $source, $meta['id'], $meta['basename']);
-			$meta['basename'] = $record['basename'];
-		} else {
-			$meta['basename'] = $meta['id'] . '.' . strtolower(pathinfo($meta['basename'], PATHINFO_EXTENSION));
-			$this->pendingCopies[$meta['id']] = $source;
-		}
+		$this->requireSavedOwner();
+		$record = $this->field->type->media()->copy($this, $source, $meta['id'], $meta['basename']);
+		$meta['basename'] = $record['basename'];
 		$copy = $this->hydrateFile($meta);
 		WireArray::add($copy);
 		return $copy;
@@ -501,6 +500,7 @@ trait FlexMediaCollection {
 		if($item instanceof Pagefile && $item->pagefiles === $this && method_exists($item, 'assetId')) {
 			return WireArray::add($item);
 		}
+		$this->requireSavedOwner();
 		$this->checkLimit(true);
 		if($item instanceof Pagefile) {
 			$meta = FlexMedia::describe($item, bin2hex(random_bytes(16)));
@@ -514,10 +514,12 @@ trait FlexMediaCollection {
 			$this->addRemoteUrl($item);
 			return $this;
 		}
-		$record = $this->field->type->media()->assetByName($this->page, basename($item));
+		// Only the native editor hands back a bare, already staged basename.
+		$record = $this->flexDraft !== '' && $item === basename($item)
+			? $this->field->type->media()->assetByName($this->page, $item) : null;
 		if(
 			$record
-			&& in_array($record['state'], ['uploading', 'staged'], true)
+			&& $record['state'] === 'uploading'
 			&& (int) $record['fields_id'] === (int) $this->field->id
 			&& $record['address'] === $this->flexAddress
 			&& $record['draft'] === $this->flexDraft
@@ -570,7 +572,6 @@ trait FlexMediaCollection {
 		// Use a unique per-download directory because WireFileTools::tempDir() caches by name.
 		$tempDir = $this->wire()->files->tempDir('FlexMedia-' . bin2hex(random_bytes(8)));
 		$tempFile = $tempDir->get() . $clean;
-		$keepTempDir = false;
 		try {
 			$tooLarge = $this->_('File exceeds maxFilesize');
 			$options = ['timeout' => 30];
@@ -626,14 +627,8 @@ trait FlexMediaCollection {
 			];
 			FlexMedia::validateMeta($meta);
 			$this->appendCopy($meta, $tempFile);
-			if(!$this->page->id) {
-				$this->pendingTempDirs[$meta['id']] = $tempDir;
-				$keepTempDir = true;
-			}
 		} finally {
-			if(!$keepTempDir) {
-				$tempDir->remove();
-			}
+			$tempDir->remove();
 		}
 	}
 
@@ -667,10 +662,6 @@ trait FlexMediaCollection {
 			throw new WireException($this->_('File does not belong to this collection'));
 		}
 		$id = $file->assetId();
-		if(isset($this->pendingTempDirs[$id])) {
-			$this->pendingTempDirs[$id]->remove();
-			unset($this->pendingTempDirs[$id]);
-		}
 		unset($this->pendingCopies[$id]);
 		return WireArray::remove($file->basename());
 	}
@@ -784,8 +775,7 @@ trait FlexMediaCollection {
 				}
 			}
 			if(!$file) {
-				if(isset($this->pendingTempDirs[$id])) $this->pendingTempDirs[$id]->remove();
-				unset($this->pendingCopies[$id], $this->pendingTempDirs[$id]);
+				unset($this->pendingCopies[$id]);
 				continue;
 			}
 			if($this->page->get('_cloning') instanceof Page) {
@@ -801,8 +791,7 @@ trait FlexMediaCollection {
 				}
 				$this->rekeyFile($old, $file);
 			}
-			if(isset($this->pendingTempDirs[$id])) $this->pendingTempDirs[$id]->remove();
-			unset($this->pendingCopies[$id], $this->pendingTempDirs[$id]);
+			unset($this->pendingCopies[$id]);
 		}
 	}
 
@@ -943,11 +932,15 @@ trait FlexMediaCollection {
 	 * @internal
 	 */
 	public function outputCollection(int $limit = 0) {
-		$view = clone $this;
-		$view->rawDescriptions = false;
-		if($limit > 0) {
-			$view->data = array_slice($view->data, 0, $limit, true);
+		$visible = [];
+		foreach($this as $file) {
+			if($file->hidden()) continue;
+			$visible[] = $file;
+			if($limit > 0 && count($visible) >= $limit) break;
 		}
+		$view = $this->viewOf($visible);
+		$view->flexDraft = $this->flexDraft;
+		$view->rawDescriptions = false;
 		$view->formatted(true);
 		return $view;
 	}
@@ -968,10 +961,15 @@ trait FlexMediaCollection {
 	 */
 	public function slice($start, $limit = 0) {
 		$slice = $limit ? array_slice($this->data, $start, $limit, true) : array_slice($this->data, $start, null, true);
+		return $this->viewOf($slice);
+	}
+
+	/** Rebind only the selected items to an independent view, never an ownership mutation. */
+	private function viewOf(array $files) {
 		$items = $this->makeNew();
 		$items->flexHydrating = true;
 		$items->rawDescriptions = $this->rawDescriptions;
-		foreach($slice as $file) {
+		foreach($files as $file) {
 			$hydrated = $items->hydrateFile(FlexMedia::describe($file, $file->assetId()));
 			$items->data[$hydrated->basename()] = $hydrated;
 		}
@@ -1002,30 +1000,6 @@ trait FlexMediaCollection {
 		$this->data = [];
 		$this->flexHydrating = true;
 		$this->hookIDs = [];
-		// Duplicate pending temp files so removing from a clone never deletes bytes needed by the source.
-		$clonedDirs = [];
-		$clonedCopies = $this->pendingCopies;
-		try {
-			foreach($this->pendingTempDirs as $id => $tempDir) {
-				$source = $clonedCopies[$id] ?? null;
-				if(!is_string($source) || !is_file($source)) {
-					throw new WireException($this->_('Unable to clone pending media file'));
-				}
-				$dir = $this->wire()->files->tempDir('FlexMedia-' . bin2hex(random_bytes(8)));
-				$dest = $dir->get() . basename($source);
-				if(!@copy($source, $dest)) {
-					$dir->remove();
-					throw new WireException($this->_('Unable to clone pending media file'));
-				}
-				$clonedDirs[$id] = $dir;
-				$clonedCopies[$id] = $dest;
-			}
-		} catch(\Throwable $error) {
-			foreach($clonedDirs as $dir) $dir->remove();
-			throw $error;
-		}
-		$this->pendingTempDirs = $clonedDirs;
-		$this->pendingCopies = $clonedCopies;
 		foreach($metadata as $meta) {
 			WireArray::add($this->hydrateFile($meta));
 		}
@@ -1311,6 +1285,11 @@ class FlexMedia extends Wire {
 		return $record;
 	}
 
+	/** Discard cached ownership after a targeted write outside the normal field save. @internal */
+	public function forgetAsset(string $id): void {
+		unset($this->manifest[$id]);
+	}
+
 	/** Probe original paths without constructing PagefilesManager (which can mkdir/rename). @internal */
 	public function originalExists(Page $page, array $owner): ?bool {
 		if($this->wire()->hooks->isHooked('PagefilesManager::path()')) return null;
@@ -1430,30 +1409,44 @@ class FlexMedia extends Wire {
 		return $this->asset($id);
 	}
 
-	/**
-	 * Choose a safe unused basename for an independently owned original.
-	 *
-	 * @param Page $page Owning page.
-	 * @param string $requested
-	 * @param string $id Stable row or asset identity.
-	 * @return string
-	 */
-	public function uniqueName(Page $page, string $requested, string $id): string {
-		// Match WireUpload before reserving: its translated filename sanitizer
-		// also collapses repeated underscores and preserves long-name extensions.
-		$requested = $this->wire()->sanitizer->filename($requested, Sanitizer::translate);
-		$ext = strtolower(pathinfo($requested, PATHINFO_EXTENSION));
-		if(!preg_match('/^[a-z0-9]{1,10}$/D', $ext)) {
-			throw new WireException($this->_('Invalid file extension'));
+	/** Check all users of the shared page files directory, not just this collection. @internal */
+	public function nameInUse(Pagefiles $files, string $name): bool {
+		$path = $files->path() . $name;
+		clearstatcache(true, $path);
+		if(file_exists($path) || is_link($path) || $this->assetByName($files->page, $name) || $files->page->filesManager()->getFile($name)) return true;
+		if($files instanceof Pageimages) {
+			// A leftover variation or extra must not become ours merely by choosing its original's stem.
+			$candidate = $this->wire(new Pageimage($files, $name));
+			foreach($candidate->getFiles() as $part) if(file_exists($part) || is_link($part)) return true;
 		}
-		$stem = strtolower(pathinfo($requested, PATHINFO_FILENAME));
-		$stem = substr(preg_replace('/[^a-z0-9_-]/', '-', $stem), 0, 80) ?: 'file';
-		$stem = trim($stem, '-_') ?: 'file';
-		$name = $stem . '-' . substr($id, 0, 12) . '.' . $ext;
-		if(file_exists($page->filesManager()->path() . $name) || $this->assetByName($page, $name)) {
-			throw new WireException($this->_('Cannot reserve unique media filename'));
+		return $this->sharesImageExtra($files, $name);
+	}
+
+	/** Native WebP extras normally omit the source extension: hero.png and hero.jpg would share hero.webp. */
+	public function sharesImageExtra(Pagefiles $files, string $name): bool {
+		if(!$files instanceof Pageimages && pathinfo($name, PATHINFO_EXTENSION) !== 'webp') return false;
+		if(!empty($this->wire()->config->webpOptions['useSrcExt'])) return false;
+		$stem = pathinfo($name, PATHINFO_FILENAME);
+		$extra = $stem . '.webp';
+		if($name !== $extra && ($this->assetByName($files->page, $extra) || $files->page->filesManager()->getFile($extra))) return true;
+		$overlaps = static fn($other) => $other !== $name && pathinfo($other, PATHINFO_FILENAME) === $stem;
+		foreach($files->page->fieldgroup as $field) {
+			if(!$field->type instanceof FieldtypeImage) continue;
+			foreach($field->type->getPagefiles($files->page, $field) as $image) if($overlaps($image->basename())) return true;
 		}
-		return $name;
+		// Include staged/reserved Flex originals, even if their bytes are not yet visible.
+		$q = $this->journal()->prepare('SELECT basename,data FROM fieldtype_flex_assets WHERE pages_id=? AND basename LIKE ?');
+		$q->execute([$files->page->id, addcslashes($stem, '_%\\') . '.%']);
+		foreach($q->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+			if($overlaps($row['basename']) && (json_decode($row['data'], true, 64, JSON_THROW_ON_ERROR)['kind'] ?? '') === 'image') return true;
+		}
+		return false;
+	}
+
+	private static function numberedName(string $name, int $n): string {
+		$ext = '.' . pathinfo($name, PATHINFO_EXTENSION);
+		$suffix = $n ? "-$n" : '';
+		return substr(pathinfo($name, PATHINFO_FILENAME), 0, 255 - strlen($ext . $suffix)) . $suffix . $ext;
 	}
 
 	/**
@@ -1466,7 +1459,7 @@ class FlexMedia extends Wire {
 	 * @param bool $exactName Use an already selected rename target.
 	 * @return array
 	 */
-	public function copy(Pagefiles $files, string $source, string $id, string $requested, bool $exactName = false): array {
+	public function copy(Pagefiles $files, string $source, string $id, string $requested, bool $exactName = false, string $state = 'staged'): array {
 		if(str_contains($source, '://') || !is_file($source) || !is_readable($source)) {
 			throw new WireException($this->_('Media copy source is not a readable local file'));
 		}
@@ -1474,28 +1467,44 @@ class FlexMedia extends Wire {
 		if(!in_array(strtolower(pathinfo($requested, PATHINFO_EXTENSION)), $extensions, true)) {
 			throw new WireException($this->_('Unsupported file extension'));
 		}
-		if($files instanceof Pageimages && !getimagesize($source)) {
+		// Uploaded images still pass the native InputfieldImage::fileAdded() immediately after staging
+		// (including its optional SVG/validator support); direct PHP imports retain their own byte check.
+		if($state !== 'uploading' && $files instanceof Pageimages && !getimagesize($source)) {
 			throw new WireException($this->_('Invalid image file'));
 		}
 		$max = (int) ($files->definition()['settings']['maxFilesize'] ?? 0);
 		if($max && filesize($source) > $max) {
 			throw new WireException($this->_('File exceeds maxFilesize'));
 		}
-		$name = $exactName ? $requested : $this->uniqueName($files->page, $requested, $id);
-		$record = $this->reserve($files, $id, $name);
-		if($exactName) {
+		// Native Pagefile::install() lowercases, translates and disallows dots inside the stem.
+		$base = $exactName ? $requested : $files->cleanBasename($requested, false, false, true);
+		for($n = 0; $n < 10000; $n++) {
+			$name = self::numberedName($base, $n);
+			if(!$exactName && $this->nameInUse($files, $name)) continue;
 			try {
-				$this->copyExclusive($source, $files->path() . $name);
-			} catch(\Throwable $error) {
-				$this->journal()->prepare('DELETE FROM fieldtype_flex_assets WHERE asset_id=:id')->execute(['id' => $id]);
-				unset($this->manifest[$id]);
+				$record = $this->reserve($files, $id, $name, $state);
+			} catch(\PDOException $error) {
+				if(!$exactName && ($error->errorInfo[1] ?? null) === 1062 && $this->assetByName($files->page, $name)) continue;
 				throw $error;
 			}
-		} else if(!copy($source, $files->page->filesManager()->path() . $name)) {
-			throw new WireException($this->_('Unable to stage media copy'));
+			$created = false;
+			try {
+				// Recheck after INSERT: two different extensions can race for the same future WebP.
+				if($this->sharesImageExtra($files, $name)) {
+					if($exactName) throw new WireException($this->_('Cannot reserve unique media filename'));
+					continue;
+				}
+				$created = $this->copyExclusive($source, $files->path() . $name, !$exactName);
+				if($created) return $record;
+			} finally {
+				if(!$created) {
+					// Never let a racing native file become eligible for the staged collector.
+					$this->journal()->prepare('DELETE FROM fieldtype_flex_assets WHERE asset_id=:id')->execute(['id' => $id]);
+					unset($this->manifest[$id]);
+				}
+			}
 		}
-		$this->wire()->files->chmod($files->page->filesManager()->path() . $name);
-		return $record;
+		throw new WireException($this->_('Cannot reserve unique media filename'));
 	}
 
 	/** Stage a rename under separate physical ownership until the field commits. */
@@ -1511,8 +1520,6 @@ class FlexMedia extends Wire {
 		$native = $this->wire(new ($file instanceof Pageimage ? Pageimage::class : Pagefile::class)($files, $file->basename()));
 		$sources = array_filter($native->getFiles(), 'is_file');
 		$stageId = bin2hex(random_bytes(16));
-		$stem = pathinfo($requested, PATHINFO_FILENAME);
-		$ext = pathinfo($requested, PATHINFO_EXTENSION);
 		$name = $requested;
 		for($n = 0; ; ++$n) {
 			$targets = [];
@@ -1520,8 +1527,8 @@ class FlexMedia extends Wire {
 			foreach($sources as $source) {
 				$targets[$source] = $source === $file->filename() ? $name : $newStem . substr(basename($source), strlen($oldStem));
 			}
-			$conflict = false;
-			if($file instanceof Pageimage) {
+			$conflict = $this->sharesImageExtra($files, $name);
+			if(!$conflict && $file instanceof Pageimage) {
 				$candidate = $this->wire(new Pageimage($files, $name));
 				// An existing derivative of any size makes this stem unsafe: later
 				// native cleanup would otherwise mistake it for our own variation.
@@ -1534,7 +1541,7 @@ class FlexMedia extends Wire {
 				}
 			}
 			if(!$conflict) break;
-			$name = $stem . '-' . substr($stageId, 0, 12) . ($n ? "-$n" : '') . '.' . $ext;
+			$name = self::numberedName($requested, $n + 1);
 		}
 		$record = $this->copy($files, $file->filename(), $stageId, $name, true);
 		$copied = [$files->path() . $name];
@@ -1563,11 +1570,13 @@ class FlexMedia extends Wire {
 	}
 
 	/** Never overwrite a native original or derivative that appeared after reservation. */
-	private function copyExclusive(string $source, string $target): void {
+	private function copyExclusive(string $source, string $target, bool $retryCollision = false): bool {
 		$input = @fopen($source, 'rb');
 		$output = $input ? @fopen($target, 'xb') : false;
 		try {
-			if(!$input || !$output || stream_copy_to_stream($input, $output) !== filesize($source)) {
+			clearstatcache(true, $target);
+			if($retryCollision && $input && !$output && (file_exists($target) || is_link($target))) return false;
+			if(!$input || !$output || stream_copy_to_stream($input, $output) !== filesize($source) || !fflush($output) || !$this->wire()->files->chmod($target)) {
 				throw new WireException($this->_('Unable to stage media copy'));
 			}
 		} catch(\Throwable $error) {
@@ -1577,7 +1586,7 @@ class FlexMedia extends Wire {
 			if($input) fclose($input);
 			if($output) fclose($output);
 		}
-		$this->wire()->files->chmod($target);
+		return true;
 	}
 
 	/**
@@ -1870,13 +1879,14 @@ class FlexMedia extends Wire {
 				throw new WireException($this->_('Upload has not completed'));
 			}
 			$data = json_decode($owner['data'], true, 64, JSON_THROW_ON_ERROR);
-			$oldFiledata = $data['meta']['filedata'] ?? [];
+			$oldFocus = $data['meta']['filedata']['focus'] ?? null;
 			$data['kind'] = $record['kind'];
 			$data['meta'] = $meta;
 			if(
 				$record['kind'] === 'image'
 				&& $owner['state'] === 'committed'
-				&& FlexStorage::revision($oldFiledata) !== FlexStorage::revision($meta['filedata'] ?? [])
+				// Core stores crop focus as a numeric map; JSON key order does not change it.
+				&& $oldFocus != ($meta['filedata']['focus'] ?? null)
 			) {
 				$data['cleanupVariations'] = true;
 			}

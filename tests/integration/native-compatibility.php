@@ -366,6 +366,30 @@ foreach(['file', 'image'] as $kind) {
 				$same(count($p->get($n->name)), count($p->get($f->name)->asset), 'media clone and rename persist like native');
 				if($kind === 'image') $same($p->get($n->name)->first()->focus(), $p->get($f->name)->asset->first()->focus(), 'image focus metadata saves like native');
 			}
+			// Native hidden() is presentation state, not removal from the owned collection.
+			$p->get($n->name)->first()->hidden(true);
+			$hiddenFlex = $p->get($f->name)->asset->first();
+			$hiddenFlex->hidden(true);
+			$p->save($n->name);
+			$p->save($f->name);
+			$p = $wire->pages->getFresh($id);
+			$nv = $read($p, $n, true);
+			$fv = $read($p, $f, true)->asset;
+			$visible = static function($out) {
+				if($out instanceof Pagefiles) return array_values($out->explode('description'));
+				return $out === null ? null : $out->description;
+			};
+			$same($visible($nv), $visible($fv), "$kind $format/$limit hides items before choosing formatted output");
+			$p = $wire->pages->getFresh($id);
+			$p->of(false);
+			$rawFiles = $p->get($f->name)->asset;
+			$same($p->get($n->name)->first()->hidden(), $rawFiles->first()->hidden(), "$kind raw first item retains native hidden state");
+			$same($hiddenFlex->assetId(), $rawFiles->first()->assetId(), "$kind hidden item retains its asset identity");
+			$assert(is_file($rawFiles->first()->filename()), "$kind hidden original still exists");
+			$same($hiddenFlex->assetId(), $type->getPagefiles($p, $f)[0]->assetId(), "$kind Page Edit discovery retains the hidden original");
+			if(count($rawFiles) > 1) {
+				$same($rawFiles->eq(1)->assetId(), $rawFiles->outputCollection(1)->first()->assetId(), "$kind visible limit skips the first hidden asset");
+			}
 			$p->get($n->name)->deleteAll();
 			$p->get($f->name)->asset->deleteAll();
 			$p->save();

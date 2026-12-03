@@ -297,12 +297,12 @@ $uploadValue = $page->get($uploadField->name);
 $uploadInput = $uploadValue->definitions()->getInputfields($uploadValue, $uploadField->name . '__', '', $uploadValue, null, $uploadField->name)->getChildByName($uploadField->name . '__photo');
 (new \ReflectionProperty(InputfieldFile::class, 'isAjax'))->setValue($uploadInput, true);
 $uploadFiles = $uploadInput->value;
+$uploadFiles->draft($type->admin()->open($uploadValue, $uploadField->name));
 foreach(['first', 'replacement'] as $operation) {
 	$uploadId = bin2hex(random_bytes(16));
-	$basename = $type->media()->uniqueName($page, 'metadata-upload.png', $uploadId);
-	$type->media()->reserve($uploadFiles, $uploadId, $basename, 'uploading');
-	copy($fixture, $uploadFiles->path() . $basename);
-	$uploaded = $uploadInput->processInputAddFile($basename);
+	$uploadInput->destinationPath = dirname($fixture) . '/';
+	$uploadInput->flexUploadId = $uploadId;
+	$uploaded = $uploadInput->processInputAddFile(basename($fixture));
 	$type->media()->finishUpload($uploaded);
 	$same([], $uploadInput->getErrors(), "$operation native upload permits required metadata to remain staged");
 	$same($uploadId, $uploaded->assetId(), "$operation upload retains reserved identity");

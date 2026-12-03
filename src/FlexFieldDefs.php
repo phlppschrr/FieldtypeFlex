@@ -828,13 +828,15 @@ class FlexFieldDefs extends Wire {
 				throw new WireException($this->_('Flex media outputFormat must be 0 (auto), 1 (collection) or 2 (single)'));
 			}
 			$settings['outputFormat'] = (int) $outputFormat;
+			$overwrite = $settings['overwrite'] ?? false;
+			if(!in_array($overwrite, [false, true, 0, 1, '0', '1'], true)) throw new WireException($this->_('Flex media overwrite must be a boolean'));
+			$settings['overwrite'] = (bool) $overwrite;
 			if(
-				!empty($settings['overwrite'])
-				|| !empty($settings['useLanguages'])
+				!empty($settings['useLanguages'])
 				|| !empty($settings['fieldsTemplate'])
 				|| $input->unzip
 			) {
-				throw new WireException($this->_('Flex media uses owned collections and staged replacement; overwrite/custom metadata templates/archive extraction are unsupported'));
+				throw new WireException($this->_('Flex media uses owned collections and staged replacement; custom metadata templates/archive extraction are unsupported'));
 			}
 			if(!isset($settings['extensions'])) {
 				$settings['extensions'] = $input->extensions ?: ($kind === 'image' ? 'jpg jpeg gif png' : 'pdf doc docx xls xlsx gif jpg jpeg png');

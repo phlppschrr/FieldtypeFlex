@@ -87,7 +87,6 @@ Invalid or reserved Flex row type: %s,Ungültiger oder reservierter Flex-Zeilent
 Settings for row type %s must be an array,Einstellungen für Zeilentyp %s müssen ein Array sein,,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,a135ec89b74ae4b4f25d0707a601e5c5
 Invalid renamedFrom for '%s',Ungültiges renamedFrom für „%s“,,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,6f90dccbaf9f861437264d8c9bc84787
 "Flex media outputFormat must be 0 (auto), 1 (collection) or 2 (single)","Flex-Medien-outputFormat muss 0 (automatisch), 1 (Sammlung) oder 2 (einzeln) sein",,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,06ed598bdc8c096a6ac2ff91af21c255
-Flex media uses owned collections and staged replacement; overwrite/custom metadata templates/archive extraction are unsupported,"Flex-Medien verwenden zugeordnete Sammlungen und vorgemerkten Ersatz; Überschreiben, eigene Metadaten-Templates und Archivextraktion werden nicht unterstützt",,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,b4d12c0c1ad3600fee1452fb9f3d9c17
 File properties require allowed extensions,Dateieigenschaften benötigen erlaubte Dateiendungen,,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,2c14342988ad2f8e311df79fc203ddeb
 Flex media requires a non-negative file limit and free-form tags,Flex-Medien benötigen ein nicht negatives Dateilimit und frei wählbare Tags,,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,075fbc0ef0a26aa23037c892648ee069
 Unknown Flex row type: %1$s.%2$s,Unbekannter Flex-Zeilentyp: %1$s.%2$s,,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,9bce0652ce4f8d3206787ef9e86b6d30
@@ -127,7 +126,6 @@ Media staging requires an independent connection,Das Vormerken von Medien benöt
 Media staging needs a saved owner and field,Das Vormerken von Medien benötigt einen gespeicherten Eigentümer und ein gespeichertes Feld,,site/modules/FieldtypeFlex/src/FlexMedia.php,7b9e9ed5e3f7d031313aaa77a92ae118
 Invalid page assets directory,Ungültiges Seiten-Asset-Verzeichnis,,site/modules/FieldtypeFlex/src/FlexMedia.php,c58fc48aa12c5debc0128645a32a308e
 Page assets directory does not match the Flex owner,Das Seiten-Asset-Verzeichnis passt nicht zum Flex-Eigentümer,,site/modules/FieldtypeFlex/src/FlexMedia.php,1d9f6c69e1498ef46eb18275dda08a10
-Invalid file extension,Ungültige Dateiendung,,site/modules/FieldtypeFlex/src/FlexMedia.php,611d3495c1e0dad701d535ccafd84330
 Cannot reserve unique media filename,Eindeutiger Medien-Dateiname konnte nicht reserviert werden,,site/modules/FieldtypeFlex/src/FlexMedia.php,49f271561fa5318767eabe9b0b6255c8
 Media copy source is not a readable local file,Die Quelle der Medienkopie ist keine lesbare lokale Datei,,site/modules/FieldtypeFlex/src/FlexMedia.php,d3d14a956e6320f6f8d655a2e069480d
 Unsupported file extension,Nicht unterstützte Dateiendung,,site/modules/FieldtypeFlex/src/FlexMedia.php,d0226906bdd5efb9b28187a06a7765b4
@@ -377,9 +375,26 @@ The clipboard content exceeds the server upload limit.,Der Inhalt der Zwischenab
 The clipboard content exceeds the server upload limit.,Der Inhalt der Zwischenablage überschreitet das Upload-Limit des Servers.,,site/modules/FieldtypeFlex/src/FlexAdmin.php,cfd71a25d1db09346c7c2ad34d2cfbed
 Unable to load input for inheritField: %s,Eingabefeld für inheritField konnte nicht geladen werden: %s,,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,56ca8eb4f4b2aa26f0189a403f36cfc3
 "Add a local file path, remote HTTP(S) URL or Pagefile to a Flex media collection","Fügen Sie einer Flex-Mediensammlung einen lokalen Dateipfad, eine HTTP(S)-URL oder ein Pagefile hinzu",,site/modules/FieldtypeFlex/src/FlexMedia.php,25cbe2a3a0fe72b026c5a346d128dd07
-Unable to clone pending media file,Vorgemerkte Mediendatei konnte nicht geklont werden,,site/modules/FieldtypeFlex/src/FlexMedia.php,7de8b685fd66c4cb30fdc6703a11db1b
 Unable to download remote file,Entfernte Datei konnte nicht heruntergeladen werden,,site/modules/FieldtypeFlex/src/FlexMedia.php,8a8ee488851b638f8941ba0f79c3d7b3
 Invalid remote file,Ungültige entfernte Datei,,site/modules/FieldtypeFlex/src/FlexMedia.php,e90733f18bfe6283d799f52fc69214af
 Target pagefiles must be a Pagefiles collection,Ziel-pagefiles muss eine Pagefiles-Sammlung sein,,site/modules/FieldtypeFlex/src/FlexMedia.php,7c59d167f2631e8831aad1b3382f0d31
 Flex row type selectors require = or != and a type string or blank,Flex-Zeilentyp-Selektoren erfordern = oder != sowie einen Typnamen oder leer,,site/modules/FieldtypeFlex/src/FlexQuery.php,1f308eba306cbf6e917d782f35f9647d
 Flex field %1$s contains rows with unavailable types (%2$s). These rows are hidden and kept when you save.,Das Flex-Feld %1$s enthält Zeilen mit nicht verfügbaren Typen (%2$s). Diese Zeilen werden ausgeblendet und bleiben beim Speichern erhalten.,,site/modules/FieldtypeFlex/InputfieldFlex.module.php,437774337c9a8a286dec39181d3bdba9
+Invalid filename,Ungültiger Dateiname,,site/modules/FieldtypeFlex/src/FlexAdmin.php,7a92ef6b168d77ebcdad785b01d77a8e
+Native upload filename does not match the overwrite target,Der Dateiname des Uploads stimmt nicht mit der zu überschreibenden Datei überein,,site/modules/FieldtypeFlex/src/FlexAdmin.php,3f5f35f2b048ef4bf9d6fcdde5ee2931
+Flex media overwrite must be a boolean,Die Flex-Medieneinstellung zum Überschreiben muss einen booleschen Wert haben,,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,e4f1be6192a3d43c3773b57b5e609565
+Flex media uses owned collections and staged replacement; custom metadata templates/archive extraction are unsupported,Flex-Medien verwenden zugeordnete Sammlungen und vorgemerkten Dateiersatz; native Metadaten-Templates und Archivextraktion werden nicht unterstützt,,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,395ff57dc97904b1da3d001ba995eee0
+Save the owner page before importing Flex files,"Speichern Sie die zugehörige Seite, bevor Sie Flex-Dateien importieren",,site/modules/FieldtypeFlex/src/FlexMedia.php,657ccc2561e4baf5f86c079b4eb6533b
+Max file upload limit reached,Die Höchstzahl hochladbarer Dateien ist erreicht,,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,b896cdc3267a288d8a0082126a91cb06
+This filename is already in use outside the saved media property,Dieser Dateiname wird bereits außerhalb der gespeicherten Medieneigenschaft verwendet,,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,f6044bd79556c687f2410726ed324474
+Immediate overwrite requires an editable live page outside an existing transaction,"Sofortiges Überschreiben erfordert eine bearbeitbare, aktuelle Seite außerhalb einer laufenden Transaktion",,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,1d531c4e7a72fcc68bb23cf0854e3eeb
+Overwrite requires temporary files and page assets on the same filesystem,Zum Überschreiben müssen temporäre Dateien und Seitenmedien auf demselben Dateisystem liegen,,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,b3f05baa21ec46b15e6eee710fd9734a
+Unable to restore overwritten original; retained recovery copy,Das überschriebene Original konnte nicht wiederhergestellt werden; die Sicherungskopie wurde beibehalten,,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,6e725fee26c92df9cca470b211ad93f9
+Unable to restore image variation; retained recovery copy,Die Bildvariante konnte nicht wiederhergestellt werden; die Sicherungskopie wurde beibehalten,,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,11204e01b5b72a829ec7baaedced0d84
+This Flex field changed in another request. Reload before saving.,Dieses Flex-Feld wurde in einer anderen Anfrage geändert. Laden Sie vor dem Speichern neu.,,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,ba8401a197d964edfe9b08a7b813b4ac
+Overwrite target is not an exclusively owned saved original,"Die zu überschreibende Datei ist kein gespeichertes Original, das ausschließlich diesem Feld zugeordnet ist",,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,ef0d0600b2c2dff50f27c3e126683263
+Cannot overwrite an image with a derivative owned by another field,"Ein Bild mit einer Variante, die einem anderen Feld gehört, kann nicht überschrieben werden",,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,1be496c678d8d11d52411d8e72b4a41a
+Unable to back up original before overwrite,Das Original konnte vor dem Überschreiben nicht gesichert werden,,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,a938284ab49758a975d10fc930d4d97c
+Unable to move old image variation,Die bisherige Bildvariante konnte nicht verschoben werden,,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,f8e1aa36ee8bf7653627a2a6edaf258d
+Unable to replace original file,Die Originaldatei konnte nicht ersetzt werden,,site/modules/FieldtypeFlex/src/FlexMediaOverwrite.php,9189a960ffaf5aef1221603666a810dd
+Replaced file:,Datei ersetzt:,,site/modules/FieldtypeFlex/src/InputfieldFlexMedia.php,f2eb6a3e771c2f0a0746da1e302f0493

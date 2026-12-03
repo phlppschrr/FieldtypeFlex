@@ -5,7 +5,7 @@ import {sourceMatches, titleFragment, titleParts, titleSourceValue, type TitleDa
 
 interface RowResponse {html: string; rows?: {html: string}[]; error?: boolean; message?: string; warning?: string;}
 interface ClipboardResponse {clipboard: string; error?: boolean; message?: string;}
-interface UploadItem {markup: string; error?: boolean; message?: string;}
+interface UploadItem {markup: string; overwrite?: boolean; error?: boolean; message?: string;}
 interface RowState { title?: TitleData; removalReady?: boolean; reopenAfterSort?: boolean; load?: Promise<boolean>; }
 const state = new WeakMap<HTMLElement, RowState>();
 const disabledBeforeRemoval = new WeakMap<Control, boolean>();
@@ -983,11 +983,22 @@ async function upload(input: HTMLInputElement, files: File[]): Promise<void> {
                     list = document.createElement('ul'); list.className = field.matches('.InputfieldImage') ? 'InputfieldImageList gridImages ui-helper-clearfix' : 'InputfieldFileList ui-helper-clearfix';
                     upload.before(list); all(field, '.InputfieldFileListPlaceholder').forEach(item => item.remove());
                 }
-                const replacement = Number(field.querySelector<HTMLInputElement>('.InputfieldFileMaxFiles, .InputfieldImageMaxFiles')?.value) === 1;
-                const metadata = replacement ? mediaMetadata(list) : null;
-                if(replacement) { classic.destroyEditors(list); all(list, ':scope > li').forEach(item => item.remove()); }
-                const fresh = parseHTML(item.markup); list.append(fresh); await activateScripts(fresh, response);
-                if(metadata) restoreMediaMetadata(fresh, metadata, true);
+                const fresh = parseHTML(item.markup);
+                const single = Number(field.querySelector<HTMLInputElement>('.InputfieldFileMaxFiles, .InputfieldImageMaxFiles')?.value) === 1;
+                // Both native File and Image identify an existing item by file_<basename hash>.
+                const previous = item.overwrite
+                    ? all(list, ':scope > li').find(entry => fresh.id !== '' && entry.id === fresh.id)
+                    : single ? list.querySelector<HTMLElement>(':scope > li') : null;
+                if(item.overwrite && !previous) throw new Error(message('unableToRefreshImage', 'Unable to refresh image'));
+                const metadata = previous ? mediaMetadata(previous) : null;
+                if(previous) {
+                    const order = previous.querySelector<HTMLInputElement>('input[name^="sort_"]');
+                    const nextOrder = fresh.querySelector<HTMLInputElement>('input[name^="sort_"]');
+                    if(order && nextOrder) nextOrder.value = order.value;
+                    classic.destroyEditors(previous); previous.replaceWith(fresh);
+                } else list.append(fresh);
+                await activateScripts(fresh, response);
+                if(metadata) restoreMediaMetadata(fresh, metadata, !item.overwrite);
             }
             field.classList.remove('InputfieldFileEmpty'); field.classList.add('InputfieldStateChanged'); await classic.setup(field); titlesChanged(field);
         }
