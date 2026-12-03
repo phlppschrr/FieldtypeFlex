@@ -403,8 +403,8 @@ $oldHash = hash_file('sha256', $oldPath);
 $triggerName = 'flex_media_failure_' . bin2hex(random_bytes(3));
 $wire->database->exec("CREATE TRIGGER $triggerName BEFORE UPDATE ON fieldtype_flex_assets FOR EACH ROW BEGIN IF NEW.fields_id=" . (int) $media->id . " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture asset failure'; END IF; END");
 try {
-	$type->media()->transform($oldImage, 'rotate90');
-	$assert(is_file($oldPath) && hash_file('sha256', $oldPath) === $oldHash, 'image rotation stages bytes and retains committed original before SQL');
+	$type->media()->transform($oldImage, 'resize', ['width' => 17]);
+	$assert(is_file($oldPath) && hash_file('sha256', $oldPath) === $oldHash, 'image dialog resize stages bytes and retains committed original before SQL');
 	$throws(fn() => $page->save($mediaName), 'asset sync failure rejects image replacement', \PDOException::class);
 	$same($before, $wire->pages->getFresh($id)->getUnformatted($mediaName)->rawArray(), 'failed image save restores canonical metadata');
 	$same($oldHash, hash_file('sha256', $oldPath), 'failed image save preserves original bytes');

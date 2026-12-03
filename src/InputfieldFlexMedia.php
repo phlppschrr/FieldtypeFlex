@@ -2,7 +2,7 @@
 
 require_once __DIR__ . '/FlexBridge.php';
 
-/** Native rendering/validation; Flex owns transport, draft state and physical mutations. */
+/** Native rendering/validation; Flex owns transport, drafts and scoped file ownership. */
 trait FlexMediaInput {
 	private array $flexItemInputs = [];
 
@@ -74,10 +74,18 @@ trait FlexMediaInput {
 		if(!$this->isAjax && !$input->{FlexPath::controlName($this->flexInputName ?: $this->name, $this->value->address(), 'present')}) {
 			return $this;
 		}
+		$checkSort = !$this->isAjax && $this->value->metadataSchema()->properties();
+		$imageKeys = null;
+		if($checkSort && $this instanceof InputfieldImage) {
+			// Duplicate adds an item with no posted controls; a rename can change an existing hash.
+			$imageKeys = [];
+			foreach($this->value as $file) $imageKeys[$file->assetId()] = $file->hash;
+		}
 		$result = parent::___processInput($input);
-		if(!$this->isAjax && $this->value->metadataSchema()->properties()) {
+		if($checkSort) {
 			foreach($this->value as $file) {
-				if($input->{'sort_' . $this->name . '_' . $file->hash} === null) $this->error($this->_('Incomplete Flex metadata submission; reload and check the PHP input limits'));
+				$hash = $imageKeys === null ? $file->hash : ($imageKeys[$file->assetId()] ?? null);
+				if($hash !== null && $input->{'sort_' . $this->name . '_' . $hash} === null) $this->error($this->_('Incomplete Flex metadata submission; reload and check the PHP input limits'));
 			}
 		}
 		if(!$this->isAjax && !$this->getErrors()) {
@@ -230,35 +238,6 @@ class InputfieldFlexImage extends InputfieldImage implements BridgeComponent {
 		$buttons = parent::___getImageEditButtons($pagefile, $id, $n, $buttonClass);
 		$buttons['crop'] = str_replace(" data-autoclose='1'", '', $buttons['crop']);
 		return $buttons;
-	}
-
-	/**
-	 * Expose supported staged image transformations as translated native actions.
-	 *
-	 * @param Pagefile $file
-	 * @return array<string, string>
-	 */
-	public function ___getFileActions(Pagefile $file) {
-		return [
-			'flex-r90'  => $this->_('Rotate 90°'),
-			'flex-r180' => $this->_('Rotate 180°'),
-			'flex-fh'   => $this->_('Flip horizontally'),
-			'flex-fv'   => $this->_('Flip vertically'),
-		];
-	}
-
-	protected function ___processUnknownFileAction(Pageimage $file, $action, $label) {
-		$map = [
-			'flex-r90'  => 'rotate90',
-			'flex-r180' => 'rotate180',
-			'flex-fh'   => 'flipH',
-			'flex-fv'   => 'flipV',
-		];
-		if(!isset($map[$action])) {
-			return false;
-		}
-		$this->value->field->type->media()->transform($file, $map[$action]);
-		return true;
 	}
 
 	protected function ___processInputFile(WireInputData $input, Pagefile $file, $n) {

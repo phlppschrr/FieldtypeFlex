@@ -216,10 +216,6 @@ Unknown Flex property: %s,Propiedad Flex desconocida: %s,,site/modules/Fieldtype
 Disable page output formatting before changing Flex values,Desactive el formato de salida de la página antes de modificar valores Flex,,site/modules/FieldtypeFlex/src/FlexValue.php,b16bcd4c1055c3217a801864fbb50c15
 Flex '%s' requires a scalar value,Flex «%s» requiere un valor escalar,,site/modules/FieldtypeFlex/src/FlexValue.php,b69ad20106f674c5a21c50863af528b2
 Upload Flex files with the editor upload control before saving the page.,Suba los archivos Flex con el control de subida del editor antes de guardar la página.,,site/modules/FieldtypeFlex/src/InputfieldFlexMedia.php,9846c12527b9ceba9b9be425f57d7abd
-Rotate 90°,Girar 90°,,site/modules/FieldtypeFlex/src/InputfieldFlexMedia.php,6174ad1ae2f9bcd2afdcea846cb4a800
-Rotate 180°,Girar 180°,,site/modules/FieldtypeFlex/src/InputfieldFlexMedia.php,c3f606a2e1fae204da410754e5823017
-Flip horizontally,Voltear horizontalmente,,site/modules/FieldtypeFlex/src/InputfieldFlexMedia.php,00c77fa1672629fb03a1562ca053ec44
-Flip vertically,Voltear verticalmente,,site/modules/FieldtypeFlex/src/InputfieldFlexMedia.php,9e0f97ca38e0d74e484a1d4692287b6d
 Declare a Rows collection with type rows,Declare una colección Rows con type rows,,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,213416550923ac2280e8c0040dd4f976
 Unsupported Flex definition setting: %s,Ajuste de definición Flex no compatible: %s,,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,947f40ccd07699df067a868760b2226a
 %s requires type rows,%s requiere type rows,,site/modules/FieldtypeFlex/src/FlexFieldDefs.php,1271da88e70021de795bc583c5287cbf

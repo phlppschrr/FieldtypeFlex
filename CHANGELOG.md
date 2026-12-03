@@ -2,6 +2,10 @@
 
 ## WIP
 
+### Changed
+
+- Flex images use the native image Actions menu, including its editing permissions, file limits and installed image engine. Actions that transform the original retain its URL.
+
 ## 1.0.0-beta.10 - 2026-12-03
 
 ### Added

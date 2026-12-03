@@ -390,6 +390,7 @@ $images = $page->content->getUnformatted('hero'); // FlexImages
 ```
 
 - `maxFiles => 0` means unlimited. Lowering `maxFiles` below existing files still loads the collection and caps formatted output to `maxFiles`. Files marked with `hidden(true)` are skipped before selecting the first file or applying the output limit. They remain in unformatted reads; hiding does not restrict direct URL access.
+- The image Actions menu uses ProcessWire’s options for the current image, permissions, file limit and image engine. Actions like Rotate or B&W edit the original at its existing URL during Page Edit submission, even if the subsequent page save fails.
 - Native image `size()`, `width()`, `height()`, `crop()`, `focus()`, and Variations work as usual. Deleting a variation is immediate. Metadata unrelated to the image contents or focus does not invalidate existing variations.
 
 ### Adding, saving, and ownership

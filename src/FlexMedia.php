@@ -1652,17 +1652,8 @@ class FlexMedia extends Wire {
 			throw new WireException($this->_('Image must belong to Flex'));
 		}
 		$files->replaceOwned($file, $file->filename(), $file->basename());
-		$sizer = $this->wire(new ImageSizer($file->filename()));
 		$ok = false;
-		if($action === 'rotate90') {
-			$ok = $sizer->rotate(90);
-		} else if($action === 'rotate180') {
-			$ok = $sizer->rotate(180);
-		} else if($action === 'flipH') {
-			$ok = $sizer->flipHorizontal();
-		} else if($action === 'flipV') {
-			$ok = $sizer->flipVertical();
-		} else if(in_array($action, ['crop', 'resize'], true)) {
+		if(in_array($action, ['crop', 'resize'], true)) {
 			$width = (int) ($options['width'] ?? 0);
 			$height = (int) ($options['height'] ?? 0);
 			if($width < 1 || $width > 10000 || $height < 0 || $height > 10000) {
