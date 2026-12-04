@@ -509,14 +509,15 @@ schema/revision changes require reloading. The full-editor fallback is
 ## Prepare a GitHub release
 
 Update the version in the three module files and put the release notes in
-`CHANGELOG.md`. When the stable version increases on `main`, the Integration
-tests workflow builds the installation ZIP from that exact commit after all
-checks pass. It attaches the ZIP to a GitHub release draft for `v<version>`.
-You do not need to create the tag or build the ZIP locally.
+`CHANGELOG.md`. When the version increases on `main`, the Integration tests
+workflow creates a `v<version>` Git tag on the tested commit after all checks
+pass. For a stable version, it also builds the installation ZIP and attaches
+it to a GitHub release draft. Prerelease versions are tagged without creating
+a release draft. There is no need to tag or build a ZIP locally.
 
 Open **Releases**, review the draft and publish it when ready. Ordinary pushes
-that do not increase the stable version, pre-releases, and pushes to other
-branches do not create a draft. Existing releases and drafts are left alone.
-For an already-tested version that has not been released yet, run **Actions →
-Integration tests → Run workflow** on `main` to prepare its draft without a
-version bump.
+without a version increase and pushes to other branches do not create tags
+or release drafts. The workflow never moves an existing tag or replaces an
+existing release. For a version already on `main` before this workflow was
+introduced, run **Actions → Integration tests → Run workflow** on `main` to
+apply the same checks and prepare its tag and, if stable, release draft.

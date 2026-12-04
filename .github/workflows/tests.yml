@@ -124,7 +124,7 @@ jobs:
           done
 
   release-draft:
-    name: Prepare release draft
+    name: Tag version and prepare release draft
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [javascript, integration, core-fieldtypes]
     runs-on: ubuntu-latest
@@ -138,7 +138,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Build and attach ZIP for the stable version
+      - name: Create tag and attach ZIP for stable versions
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -148,29 +148,48 @@ jobs:
             git show "$1:$2" | sed -nE "s/^[[:space:]]*'version'[[:space:]]*=>[[:space:]]*'([^']+)',[[:space:]]*$/\\1/p"
           }
           version=$(module_version "$GITHUB_SHA" FieldtypeFlex.module.php)
-          if [[ -z "$version" ]]; then
-            echo "::error::Could not read the FieldtypeFlex module version."
-            exit 1
-          fi
-          if [[ ! "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
-            echo "Not a stable release version: $version."
-            exit 0
-          fi
+          previous=
           if [[ "$GITHUB_EVENT_NAME" == push && ! "$PREVIOUS_SHA" =~ ^0{40}$ ]]; then
             previous=$(module_version "$PREVIOUS_SHA" FieldtypeFlex.module.php)
             if [[ -z "$previous" ]]; then
               echo "::error::Could not read the previous module version."
               exit 1
             fi
-            if ! python3 -c '
+          fi
+          release_kind=$(python3 - "$previous" "$version" <<'PYCODE'
+          import re
           import sys
+
+          def precedence(version):
+              match = re.fullmatch(
+                  r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
+                  r"(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?"
+                  r"(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?",
+                  version,
+              )
+              if not match:
+                  sys.exit(f"Invalid semantic version: {version!r}")
+              pre = match[4]
+              identifiers = pre.split(".") if pre else []
+              if any(p.isdigit() and len(p) > 1 and p[0] == "0" for p in identifiers):
+                  sys.exit(f"Invalid numeric prerelease identifier: {version!r}")
+              return (
+                  tuple(map(int, match.groups()[:3])),
+                  pre is None,
+                  tuple((0, int(p)) if p.isdigit() else (1, p) for p in identifiers),
+              )
+
           old, new = sys.argv[1:]
-          base = lambda v: tuple(map(int, v.split("-", 1)[0].split(".")))
-          sys.exit(not (base(new) > base(old) or (base(new) == base(old) and "-" in old)))
-          ' "$previous" "$version"; then
-              echo "No stable version increase ($previous → $version)."
-              exit 0
-            fi
+          version = precedence(new)
+          if old and version <= precedence(old):
+              print("unchanged")
+          else:
+              print("stable" if version[1] else "prerelease")
+          PYCODE
+          )
+          if [[ "$release_kind" == unchanged ]]; then
+            echo "No version increase ($previous → $version)."
+            exit 0
           fi
           for file in InputfieldFlex.module.php InputfieldFlexRows.module.php; do
             if [[ "$(module_version "$GITHUB_SHA" "$file")" != "$version" ]]; then
@@ -180,20 +199,26 @@ jobs:
           done
 
           tag="v$version"
-          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if [[ "$release_kind" == stable ]] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "A release or draft for $tag already exists; leaving it alone."
             exit 0
           fi
-          tag_options=(--target "$GITHUB_SHA")
           if tagged_commit=$(git rev-parse --quiet --verify "refs/tags/${tag}^{commit}"); then
             if [[ "$tagged_commit" != "$GITHUB_SHA" ]]; then
               echo "::error::$tag already points to a different commit."
               exit 1
             fi
-            tag_options=(--verify-tag)
+          else
+            gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
+              -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA" --silent
+            echo "Created $tag at $GITHUB_SHA."
+          fi
+          if [[ "$release_kind" == prerelease ]]; then
+            echo "Created or reused the prerelease tag only; no release draft."
+            exit 0
           fi
 
           zip="$RUNNER_TEMP/FieldtypeFlex-$version.zip"
           python3 scripts/package.py "$GITHUB_SHA" "$zip"
           gh release create "$tag" "$zip" --repo "$GITHUB_REPOSITORY" \
-            "${tag_options[@]}" --draft --generate-notes --title "FieldtypeFlex $version"
+            --verify-tag --draft --generate-notes --title "FieldtypeFlex $version"
