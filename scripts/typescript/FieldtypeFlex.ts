@@ -813,7 +813,8 @@ async function rowAction(event: Event, control: HTMLButtonElement | HTMLSelectEl
         data.set('flex_order', activeRows(set).map(row => attr(row, 'data-flex-row')).join(','));
         const orders: Record<string, string[]> = {};
         all(closest(set, '.InputfieldFlex'), '.flex-rows').forEach(current => {
-            if(!current.closest('.flex-row-remove-pending')) orders[attr(current, 'data-flex-set')] = activeRows(current).map(row => attr(row, 'data-flex-row'));
+            // The target collection already travels in flex_order.
+            if(current !== set && !current.closest('.flex-row-remove-pending')) orders[attr(current, 'data-flex-set')] = activeRows(current).map(row => attr(row, 'data-flex-row'));
         });
         data.set('flex_orders', JSON.stringify(orders));
         if(action === 'add') data.set('flex_type', type);

@@ -57,6 +57,48 @@ async function harness(content = set(), options = {}) {
     const flex = exported ? {classic: exported.classic, sortable: exported.sortable, serialize: exported.serialize, test: exported} : undefined;
     return {dom, window, document: window.document, flex, calls, errors, close() { assert.deepEqual(errors, [], 'no uncaught runtime errors'); window.close(); }};
 }
+test('classic row setup scopes TinyMCE without swallowing native reload notifications', async () => {
+    const calls = [], notifications = [], observedThis = [];
+    let fail = false;
+    const init = function(scope, selector) { calls.push([scope[0], selector]); observedThis.push(this); };
+    const h = await harness(set(), {internals: true, before(w) {
+        w.InputfieldTinyMCE = {initEditorsIn: init};
+        const $ = element => ({
+            0: element, length: 1, on() { return this; },
+            trigger(name) {
+                if(name !== 'reloaded') return;
+                if(fail) throw new Error('test reload failure');
+                notifications.push(element);
+                for(let node = element; node; node = node.parentElement) {
+                    if(node.matches('.Inputfield, .InputfieldFlex')) w.InputfieldTinyMCE.initEditorsIn($(node));
+                }
+                if(element.matches('.flex-row')) {
+                    const outer = element.closest('.InputfieldFlex');
+                    w.InputfieldTinyMCE.initEditorsIn($(outer), '.explicit');
+                    w.InputfieldTinyMCE.initEditorsIn($(outer.querySelector('[data-flex-row="b"]')));
+                    w.InputfieldTinyMCE.initEditorsIn($(w.document));
+                }
+            },
+        });
+        $.fn = {};
+        w.jQuery = $;
+    }});
+    const outer = h.document.querySelector('.InputfieldFlex');
+    outer.classList.add('Inputfield');
+    const row = outer.querySelector('[data-flex-row="a"]');
+    const sibling = outer.querySelector('[data-flex-row="b"]');
+    const input = row.querySelector('.flex-row-content .Inputfield');
+    const tiny = h.window.InputfieldTinyMCE;
+    await h.flex.classic.setup(row);
+    assert.deepEqual(notifications, [row, input]);
+    assert.deepEqual(calls, [[row, undefined], [outer, '.explicit'], [sibling, undefined], [h.document, undefined], [input, undefined], [row, undefined]]);
+    assert(observedThis.every(value => value === tiny));
+    assert.equal(tiny.initEditorsIn, init);
+    fail = true;
+    await assert.rejects(h.flex.classic.setup(row), /test reload failure/);
+    assert.equal(tiny.initEditorsIn, init, 'restore the native method even when a widget handler throws');
+    h.close();
+});
 test('native initialization, live labels, safe text and keyboard order without jQuery', async () => {
     const h = await harness(); const {document: d, window: w} = h;
     assert.equal(d.querySelector('.flex-row-title').textContent, 'a');
@@ -621,6 +663,20 @@ test('the standalone type picker adds the same type repeatedly and observes the 
     assert.deepEqual(h.calls.map(call => [call.body.get('flex_action'), call.body.get('flex_type')]), [['add', 'image'], ['add', 'image']]);
     assert.equal(h.document.querySelector('.flex-rows-order').value, 'a,added-1,added-2');
     assert.equal(picker.disabled, true);
+    h.close();
+});
+test('Add sends the active destination order once and preserves other collections', async () => {
+    const childSet = '<div class="Inputfield">' + set(row('nested-b') + row('nested-a')).replace('data-flex-set="blocks"', 'data-flex-set="blocks.a.children"') + '</div>';
+    const h = await harness(set(row('a', 'A', childSet) + row('b')));
+    const root = h.document.querySelector('[data-flex-set="blocks"]');
+    root.querySelector('[data-flex-row="b"] [data-flex-row-action="remove"]').click();
+    root.querySelector(':scope > .flex-rows-footer .flex-row-add').click();
+    await tick();
+    assert.equal(h.calls.length, 1);
+    const {body} = h.calls[0];
+    assert.equal(body.get('flex_order'), 'a');
+    assert.deepEqual(JSON.parse(body.get('flex_orders')), {'blocks.a.children': ['nested-b', 'nested-a']});
+    assert.equal(root.querySelector(':scope > .flex-rows-order').value, 'a,b,new');
     h.close();
 });
 function nativeAdmin(w, calls) {

@@ -48,9 +48,16 @@ $same('Context media', file_get_contents($asset->filename()), 'editor rebind ret
 $html = $input->render();
 preg_match('/name="' . preg_quote($input->name, '/') . '__0draft" value="([a-f0-9]{64})"/', $html, $match);
 $draftToken = $match[1];
+$detached = $type->admin()->discovery($draftToken, $input->value);
+$same($raw, $detached->rawArray(), 'discovery without staged media preserves existing assets and row data');
+$detached->blocks->first()->heading = 'Changed only in discovery';
+$detached->asset->first()->description = 'Changed only in discovery';
+$same($raw, $input->value->rawArray(), 'discovery without staged media remains detached');
 $staged = clone $input->value->asset;
 $staged->first()->description = 'Draft description';
 $type->admin()->stageMedia($draftToken, 'asset', $staged);
+$same('Draft description', $type->admin()->discovery($draftToken, $input->value)->asset->first()->description, 'discovery still includes staged metadata');
+$same($raw, $input->value->rawArray(), 'staged discovery does not modify the source value');
 $page->setQuietly('repeater_matrix_type', 1);
 $input->renderReady();
 $same('Draft description', $input->inputs()->getChildByName($input->name . '__asset')->value->first()->description, 'context refresh reapplies staged media to the fresh editor tree');

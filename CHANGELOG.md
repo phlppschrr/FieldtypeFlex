@@ -2,6 +2,14 @@
 
 ## WIP
 
+### Changed
+
+- Send the destination Row order only once per editor request, and skip rebuilding the detached draft when there are no staged media changes.
+
+### Fixed
+
+- Keep native widget reload events when inserting a Row, but prevent TinyMCE from rescanning existing inputs outside it.
+
 ## 1.0.0-beta.10 - 2026-12-03
 
 ### Added
