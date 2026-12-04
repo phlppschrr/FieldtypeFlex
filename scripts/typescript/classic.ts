@@ -5,6 +5,7 @@ export interface Editor { initialized: boolean; save(): void; remove(): void; }
 interface LegacyEvent { target: HTMLElement; type: string; originalEvent?: Event; stopPropagation(): void; }
 export interface LegacyCollection {
     0: HTMLElement;
+    length: number;
     on(events: string, selector: string | ((event: LegacyEvent, ...args: string[]) => void), callback?: (this: HTMLElement, event: LegacyEvent, ...args: string[]) => void): LegacyCollection;
     trigger(name: string, args?: unknown[]): LegacyCollection;
     dialog(action: string): void;
@@ -24,6 +25,7 @@ export interface SelectorAPI {
 export interface TinyMCEAPI {
     init(element: HTMLElement, source: string): void;
     destroyEditorsIn(scope: LegacyCollection): void;
+    initEditorsIn?(scope: LegacyCollection, selector?: string): void;
 }
 export interface SortOptions {
     items: string; handle: string; cancel: string; axis: string; distance: number; tolerance: string; placeholder: string;
@@ -75,7 +77,23 @@ export const classic = {
         else window.InputfieldsInit?.($(scope));
         const inputs = all(scope, '.Inputfield');
         if(scope.matches('.Inputfield')) inputs.unshift(scope);
-        inputs.forEach(input => $(input).trigger('reloaded'));
+        const reload = () => inputs.forEach(input => $(input).trigger('reloaded'));
+        const tiny = window.InputfieldTinyMCE, init = tiny?.initEditorsIn;
+        if(!scope.matches('.flex-row') || !tiny || typeof init !== 'function') return reload();
+
+        // Core delegates reloaded to every .Inputfield ancestor. The new
+        // inputs get their own notifications; the surrounding form is unchanged.
+        tiny.initEditorsIn = function(...args) {
+            const [wrapper, selector] = args, parent = wrapper[0];
+            if(selector === undefined && wrapper.length === 1 && parent instanceof Element &&
+                parent !== scope && parent.contains(scope) && parent.matches('.Inputfield')) return;
+            return init.apply(this, args);
+        };
+        try {
+            reload();
+        } finally {
+            tiny.initEditorsIn = init;
+        }
     },
     toggle(row: HTMLElement, open: boolean): void {
         if(nativeBridge() && window.Bridge?.contract === '1') {

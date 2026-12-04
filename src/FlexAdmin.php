@@ -373,7 +373,8 @@ class FlexAdmin extends Wire {
 			return $raw;
 		};
 		$copy = new FlexValue($value->ownerPage(), $value->ownerField(), $value->definitions(), $walk($value->rawArray(), $value->definitions(), ''));
-		return $this->overlay($token, $copy);
+		// The discovery tree is already detached. Overlay only when a media change was staged.
+		return $draft['media'] === [] ? $copy : $this->overlay($token, $copy);
 	}
 
 	private function editable(Page $page, Field $field): void {
@@ -733,10 +734,12 @@ class FlexAdmin extends Wire {
 				}
 				$orders = $this->wire()->input->post('flex_orders');
 				$orders = is_string($orders) ? json_decode($orders, true, FlexPath::JSON_DEPTH, JSON_THROW_ON_ERROR) : [$set => $ids];
-				if(!is_array($orders) || count($orders) > 2000) {
+				if(!is_array($orders) || count($orders) + (array_key_exists($set, $orders) ? 0 : 1) > 2000) {
 					throw new WirePermissionException($this->_('Invalid Flex editor context'));
 				}
 				foreach($orders as $address => $orderIds) {
+					// Older clients may send the already-validated target list twice.
+					if($address === $set && $orderIds === $ids) continue;
 					if(!is_string($address) || !is_array($orderIds) || !array_is_list($orderIds) || count(array_unique($orderIds, SORT_REGULAR)) !== count($orderIds)) {
 						throw new WirePermissionException($this->_('Invalid Flex editor context'));
 					}

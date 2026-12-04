@@ -111,7 +111,19 @@
       else window.InputfieldsInit?.($(scope));
       const inputs = all(scope, ".Inputfield");
       if (scope.matches(".Inputfield")) inputs.unshift(scope);
-      inputs.forEach((input) => $(input).trigger("reloaded"));
+      const reload = () => inputs.forEach((input) => $(input).trigger("reloaded"));
+      const tiny = window.InputfieldTinyMCE, init = tiny?.initEditorsIn;
+      if (!scope.matches(".flex-row") || !tiny || typeof init !== "function") return reload();
+      tiny.initEditorsIn = function(...args) {
+        const [wrapper, selector] = args, parent = wrapper[0];
+        if (selector === void 0 && wrapper.length === 1 && parent instanceof Element && parent !== scope && parent.contains(scope) && parent.matches(".Inputfield")) return;
+        return init.apply(this, args);
+      };
+      try {
+        reload();
+      } finally {
+        tiny.initEditorsIn = init;
+      }
     },
     toggle(row, open) {
       if (nativeBridge() && window.Bridge?.contract === "1") {
@@ -1394,7 +1406,7 @@
       data.set("flex_order", activeRows(set).map((row2) => attr(row2, "data-flex-row")).join(","));
       const orders = {};
       all(closest(set, ".InputfieldFlex"), ".flex-rows").forEach((current) => {
-        if (!current.closest(".flex-row-remove-pending")) orders[attr(current, "data-flex-set")] = activeRows(current).map((row2) => attr(row2, "data-flex-row"));
+        if (current !== set && !current.closest(".flex-row-remove-pending")) orders[attr(current, "data-flex-set")] = activeRows(current).map((row2) => attr(row2, "data-flex-row"));
       });
       data.set("flex_orders", JSON.stringify(orders));
       if (action === "add") data.set("flex_type", type);
