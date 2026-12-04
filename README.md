@@ -12,8 +12,13 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Define objects, typed repeatable blocks, and editable tables in PHP or JSON — version-controlled in Git, rendered with native ProcessWire Inputfields, and stored without extra Repeater pages or separate fields. Read values through the familiar ProcessWire API and query them with standard selectors.
+  
 
-https://github.com/user-attachments/assets/3afda1d2-9287-45e1-bae0-95815964f123
+---
+
+Page Editor Demo Video:
+
+https://github.com/user-attachments/assets/072eab91-bc88-40c2-9f3d-c1ce2b999d81
 
 ---
 
@@ -44,8 +49,6 @@ Combine four composable structures inside a single Flex field:
 - **First-class files and images.** Returns ProcessWire-compatible `Pagefile` and `Pageimage` objects with resizing and per-file custom metadata fields. New uploads keep the cleaned filename when it is available. [Optional overwrite](API.md#opt-in-overwrite) updates an existing file at the same URL immediately.
 - **Multilingual & Language Alternates.** Supports ProcessWire's native multilingual inputs as well as sibling Language Alternate fields (such as `image` and `image_de`) with automatic fallback.
 - **Full ProcessWire selectors.** Find pages by properties inside Objects, Rows, and Tables — including nested values, block types, and row counts.
-
----
 
 ## Quick start
 
