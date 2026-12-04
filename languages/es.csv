@@ -21,7 +21,7 @@ Configured,Configurado,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,61aa
 Active source,Fuente activa,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,a51bbd65445cff414616dbd04c2c34d2
 Technical cause,Causa técnica,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,4c8af2ac03d1b81d0c74cc24a234c5c6
 Flex,Flex,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,09d2bd168181f1e64c2b1651a80a8aa8
-PHP/JSON-defined compound fields with native inputs and selectors,Campos compuestos definidos en PHP/JSON con entradas y selectores nativos,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,9560bda478132dee41d442a929c0db97
+Define structured content in one field using native ProcessWire Inputfields.,Define contenido estructurado en un solo campo con los controles nativos de ProcessWire.,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,ba81eb864e19906cb415020f88db7968
 FieldtypeFlex contributors,Colaboradores de FieldtypeFlex,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,e7a4050b5d397c44f13cba2eaffb47ff
 InputfieldFlex needs hasPage and hasField,InputfieldFlex necesita hasPage y hasField,,site/modules/FieldtypeFlex/InputfieldFlex.module.php,4e70f145f0f2983e251e5cb2411b4c37
 Editing is disabled while the Flex definition has an error. Existing values are preserved.,La edición está desactivada mientras la definición Flex contenga un error. Se conservan los valores existentes.,,site/modules/FieldtypeFlex/InputfieldFlex.module.php,32f42fdab11d4c0899125dd6d2ed3cd2
@@ -34,7 +34,7 @@ Item moved to position {position} of {count},Elemento movido a la posición {pos
 Missing Flex editor draft,Falta el borrador del editor Flex,,site/modules/FieldtypeFlex/InputfieldFlex.module.php,81cb206bf4afc4a60e27cc66aa0b09e6
 Incomplete Flex form submission; reload and check the PHP input limits,Envío incompleto del formulario Flex; vuelva a cargar y compruebe los límites de entrada de PHP,,site/modules/FieldtypeFlex/InputfieldFlex.module.php,01cf2b9a2041ba2c0f179f9153d6dcca
 Flex,Flex,,site/modules/FieldtypeFlex/InputfieldFlex.module.php,09d2bd168181f1e64c2b1651a80a8aa8
-Schema-defined compound input,Entrada compuesta definida por un esquema,,site/modules/FieldtypeFlex/InputfieldFlex.module.php,cd8f33361c4cd83f0fea0b2892983ead
+Edit the properties of a Flex field using native ProcessWire Inputfields.,Edita las propiedades de un campo Flex con los controles nativos de ProcessWire.,,site/modules/FieldtypeFlex/InputfieldFlex.module.php,6295b9449cf0eeea4f6582a685903792
 Duplicate,Duplicar,,site/modules/FieldtypeFlex/InputfieldFlexRows.module.php,ed75712b0eb1913c28a3872731ffd48d
 Remove,Eliminar,,site/modules/FieldtypeFlex/InputfieldFlexRows.module.php,1063e38cb53d94d386f21227fcd84717
 Drag to reorder; use Up and Down arrow keys when focused,Arrastre para reordenar; use las flechas arriba y abajo cuando tenga el foco,,site/modules/FieldtypeFlex/InputfieldFlexRows.module.php,577a545637affab25d1eb0110ff4886d
@@ -43,7 +43,7 @@ New item type,Tipo del nuevo elemento,,site/modules/FieldtypeFlex/InputfieldFlex
 Missing repeatable order,Falta el orden de los elementos repetibles,,site/modules/FieldtypeFlex/InputfieldFlexRows.module.php,f197b69d803f31f683c95d91b101644f
 Duplicate repeatable row,Fila repetible duplicada,,site/modules/FieldtypeFlex/InputfieldFlexRows.module.php,8f25789911db1cf49e3f4033dc81f435
 Flex rows,Filas Flex,,site/modules/FieldtypeFlex/InputfieldFlexRows.module.php,72878b311d12f5ca4d48fbdd8445eb9f
-Repeatable native inputs inside Flex,Entradas nativas repetibles dentro de Flex,,site/modules/FieldtypeFlex/InputfieldFlexRows.module.php,6cdf4ab51032cdd36ca4a667d2467c63
+Edit repeatable content blocks and table rows in a Flex field.,Edita bloques de contenido repetibles y filas de tabla en un campo Flex.,,site/modules/FieldtypeFlex/InputfieldFlexRows.module.php,826ba5ee31fb2c7fff5529fd302ec863
 Invalid Flex editor context,Contexto del editor Flex no válido,,site/modules/FieldtypeFlex/src/FlexAdmin.php,dc9b38bd730b3173d6f26ccd3affac66
 Invalid Flex draft token,Token de borrador Flex no válido,,site/modules/FieldtypeFlex/src/FlexAdmin.php,5357ecd96c3aaca1c2c85a941ab2c1d6
 Flex editor draft expired; reload the editor,El borrador del editor Flex ha caducado; vuelva a cargar el editor,,site/modules/FieldtypeFlex/src/FlexAdmin.php,9fcf8873fe662a29d9a4fe21c06ff5b1

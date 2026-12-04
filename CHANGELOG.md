@@ -1,6 +1,13 @@
 # Changelog
 
-## WIP
+## 1.0.0 - 2026-12-04
+
+First stable release. For changes since 0.7.0, see the beta entries below. If you are upgrading from 0.7.0, update any custom `rowTitle` definitions to the brace syntax documented under beta.1.
+
+### Changed
+
+- Update the editor demo and align the descriptions of the three Flex modules.
+- Allow media imports without configuring the source host in advance. Downloads still require a public HTTPS source.
 
 ### Fixed
 

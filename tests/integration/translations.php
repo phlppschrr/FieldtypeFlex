@@ -14,11 +14,11 @@ $translationDomains = [];
 $translationRoot = dirname((new \ReflectionClass(FieldtypeFlex::class))->getFileName());
 $translationSources = [
 	'FieldtypeFlex.module.php' => [
-		'PHP/JSON-defined compound fields with native inputs and selectors',
+		'Define structured content in one field using native ProcessWire Inputfields.',
 		'This Flex field changed before the save completed. Reload before saving.',
 	],
-	'InputfieldFlex.module.php'     => ['Schema-defined compound input', 'Unable to upload file', 'Item moved to position {position} of {count}'],
-	'InputfieldFlexRows.module.php' => ['Repeatable native inputs inside Flex', 'Drag to reorder; use Up and Down arrow keys when focused'],
+	'InputfieldFlex.module.php'     => ['Edit the properties of a Flex field using native ProcessWire Inputfields.', 'Unable to upload file', 'Item moved to position {position} of {count}'],
+	'InputfieldFlexRows.module.php' => ['Edit repeatable content blocks and table rows in a Flex field.', 'Drag to reorder; use Up and Down arrow keys when focused'],
 	'src/FlexFieldDefs.php'             => [
 		'Invalid Flex definition for field "%1$s" from %2$s: %3$s',
 		"Flex rename collision: '%1\$s' and '%2\$s' both contain different values",
@@ -53,18 +53,18 @@ try {
 
 	// Native __() infers the calling file. Resolve its actual class source
 	// rather than assuming that the repository checkout is the module path.
-	$setTranslation((new \ReflectionMethod(FieldtypeFlex::class, 'getModuleInfo'))->getFileName(), 'PHP/JSON-defined compound fields with native inputs and selectors', 'Zusammengesetzte Felder');
+	$setTranslation((new \ReflectionMethod(FieldtypeFlex::class, 'getModuleInfo'))->getFileName(), 'Define structured content in one field using native ProcessWire Inputfields.', 'Zusammengesetzte Felder');
 	$metadataFile = (new \ReflectionMethod(FieldtypeFlex::class, 'getModuleInfo'))->getFileName();
-	$same('Zusammengesetzte Felder', $translator->getTranslation($metadataFile, 'PHP/JSON-defined compound fields with native inputs and selectors'), 'translation stored under loaded module source textdomain');
+	$same('Zusammengesetzte Felder', $translator->getTranslation($metadataFile, 'Define structured content in one field using native ProcessWire Inputfields.'), 'translation stored under loaded module source textdomain');
 	$same($translationLanguage->id, wire('user')->language->id, 'global translation helper sees selected test language');
 	$assert(wire('languages') instanceof Languages, 'global languages API is registered');
 	$same(spl_object_id($translator), spl_object_id(wire('user')->language->translator()), 'global helper uses the same translator singleton');
-	$same('Zusammengesetzte Felder', wire('user')->language->translator()->getTranslation($metadataFile, 'PHP/JSON-defined compound fields with native inputs and selectors'), 'current user language translator also sees registered text');
-	$same('Zusammengesetzte Felder', __('PHP/JSON-defined compound fields with native inputs and selectors', $metadataFile), 'explicit module source textdomain resolves the test translation');
+	$same('Zusammengesetzte Felder', wire('user')->language->translator()->getTranslation($metadataFile, 'Define structured content in one field using native ProcessWire Inputfields.'), 'current user language translator also sees registered text');
+	$same('Zusammengesetzte Felder', __('Define structured content in one field using native ProcessWire Inputfields.', $metadataFile), 'explicit module source textdomain resolves the test translation');
 	$same('Zusammengesetzte Felder', FieldtypeFlex::getModuleInfo()['summary'], 'module summary uses the native file textdomain');
-	$setTranslation((new \ReflectionMethod(InputfieldFlex::class, 'getModuleInfo'))->getFileName(), 'Schema-defined compound input', 'Zusammengesetzte Eingabe');
+	$setTranslation((new \ReflectionMethod(InputfieldFlex::class, 'getModuleInfo'))->getFileName(), 'Edit the properties of a Flex field using native ProcessWire Inputfields.', 'Zusammengesetzte Eingabe');
 	$same('Zusammengesetzte Eingabe', InputfieldFlex::getModuleInfo()['summary'], 'input module summary is translated');
-	$setTranslation((new \ReflectionMethod(InputfieldFlexRows::class, 'getModuleInfo'))->getFileName(), 'Repeatable native inputs inside Flex', 'Wiederholbare Eingaben');
+	$setTranslation((new \ReflectionMethod(InputfieldFlexRows::class, 'getModuleInfo'))->getFileName(), 'Edit repeatable content blocks and table rows in a Flex field.', 'Wiederholbare Eingaben');
 	$same('Wiederholbare Eingaben', InputfieldFlexRows::getModuleInfo()['summary'], 'row module summary is translated');
 
 	$setTranslation(__FILE__, 'Text', 'Textbaustein');

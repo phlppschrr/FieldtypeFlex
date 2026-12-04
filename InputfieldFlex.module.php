@@ -17,8 +17,8 @@ class InputfieldFlex extends Inputfield implements BridgeComponent {
 	public static function getModuleInfo() {
 		return [
 			'title'    => __('Flex'),
-			'version'  => '1.0.0-beta.11',
-			'summary'  => __('Schema-defined compound input'),
+			'version'  => '1.0.0',
+			'summary'  => __('Edit the properties of a Flex field using native ProcessWire Inputfields.'),
 			'requires' => ['ProcessWire>=3.0.259', 'PHP>=8.1.0', 'FieldtypeFlex'],
 		];
 	}

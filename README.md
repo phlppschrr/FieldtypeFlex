@@ -6,7 +6,7 @@
 
 **Schema-defined structured content in a single ProcessWire field.**
 
-[![Version](https://img.shields.io/github/v/release/phlppschrr/FieldtypeFlex?include_prereleases&label=version&color=eb1d61)](https://github.com/phlppschrr/FieldtypeFlex/releases)
+[![Version](https://img.shields.io/github/v/release/phlppschrr/FieldtypeFlex?label=version&color=eb1d61)](https://github.com/phlppschrr/FieldtypeFlex/releases)
 ![ProcessWire 3.0.259+](https://img.shields.io/badge/ProcessWire-3.0.259%2B-1f2328)
 ![PHP 8.1+](https://img.shields.io/badge/PHP-8.1%2B-777bb4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -167,7 +167,7 @@ Bundled German, French, and Spanish admin translations can be installed from the
 
 ## Known limitations
 
-FieldtypeFlex is currently in beta — feature-complete for 1.0, with a focus on stability and real-world testing. The following ProcessWire features are not supported:
+The following ProcessWire features are not supported:
 
 - SQLite and PostgreSQL databases.
 - Native ProcessWire page-version save/restore.
