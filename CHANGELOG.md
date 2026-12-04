@@ -2,6 +2,10 @@
 
 ## WIP
 
+### Fixed
+
+- Use normal theme colors for the Row Clipboard menu in bold Konkat row headers.
+
 ## 1.0.0-beta.11 - 2026-12-04
 
 ### Changed

@@ -181,6 +181,10 @@
     inset-inline-end: 0;
     box-shadow: 0 0 0 1px var(--pw-border-color, rgba(0, 0, 0, .15));
 }
+.AdminThemeUikitDefault .flex-row-header-bold .flex-row-clipboard > .flex-clipboard-actions {
+    --pw-text-color: var(--flex-row-menu-text);
+    --pw-border-color: var(--flex-row-menu-border);
+}
 
 .flex-row-controls .flex-clipboard-actions > button.flex-row-action,
 .flex-collection-menu .flex-clipboard-actions > button.flex-row-action {
@@ -253,6 +257,9 @@
     outline: none;
 }
 .AdminThemeUikitDefault .flex-rows li.flex-row:has(> .flex-row-header-bold) {
+    /* Keep the row's theme colors for the popup on its own surface. */
+    --flex-row-menu-text: var(--pw-text-color);
+    --flex-row-menu-border: var(--pw-border-color);
     margin-block-end: 2px;
 }
 .flex-rows .flex-row > .flex-row-header:where(:not(.flex-table-actions)) {
