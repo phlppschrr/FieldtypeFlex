@@ -99,114 +99,105 @@ $import = static function(array $data, string $path, bool $commit) use ($assert,
 	return $result;
 };
 
-$previousHosts = $wire->config->fieldtypeFlexPagesImportHosts;
+$unsafe = $data;
+$unsafe['values']['documents']['value'][0]['url'] = 'http://' . $host . '/document.txt';
+$blocked = $import($unsafe, $second->path(), false);
+$assert(str_contains($blocked->warnings('string'), 'documents.1'), 'test import rejects HTTP media URLs');
+$excessive = $data;
+$excessive['values']['documents']['value'] = array_fill(0, 65, $data['values']['documents']['value'][0]);
+$blocked = $import($excessive, $second->path(), false);
+$assert(str_contains($blocked->warnings('string'), 'Too many files'), 'native test import reports the field-wide media limit');
+$newPath = '/flex-transfer-media-' . bin2hex(random_bytes(5)) . '/';
+$preview = $import($data, $newPath, false);
+$same([], $preview->warnings('array'), 'new media preview accepts an unconfigured HTTPS source without requesting it');
+$same(0, (int) $wire->pages->get($newPath)->id, 'new media preview does not create a Page');
+$same($beforeDirectories, $assetDirectories(), 'new media preview does not create any page files directory');
+$same($beforeCount, $assetCount(), 'new media preview does not register assets');
+$liveFileCalls = [];
+$observe = static function(HookEvent $event) use (&$liveFileCalls): void {
+	if($event->object instanceof FlexPagefile || $event->object instanceof FlexPageimage) $liveFileCalls[] = $event->method;
+};
+$filenameHook = $wire->addHookBefore('Pagefile::filename', $observe);
+$urlHook = $wire->addHookBefore('Pagefile::httpUrl', $observe);
 try {
-	$wire->config->fieldtypeFlexPagesImportHosts = [];
-	$blocked = $import($data, $second->path(), false);
-	$assert(str_contains($blocked->warnings('string'), 'documents.1'), 'test import reports the location of an unapproved host');
-	$wire->config->fieldtypeFlexPagesImportHosts = [$host];
-	$unsafe = $data;
-	$unsafe['values']['documents']['value'][0]['url'] = 'http://' . $host . '/document.txt';
-	$blocked = $import($unsafe, $second->path(), false);
-	$assert(str_contains($blocked->warnings('string'), 'documents.1'), 'an approved host still requires HTTPS');
-	$excessive = $data;
-	$excessive['values']['documents']['value'] = array_fill(0, 65, $data['values']['documents']['value'][0]);
-	$blocked = $import($excessive, $second->path(), false);
-	$assert(str_contains($blocked->warnings('string'), 'Too many files'), 'native test import reports the field-wide media limit');
-	$newPath = '/flex-transfer-media-' . bin2hex(random_bytes(5)) . '/';
-	$preview = $import($data, $newPath, false);
-	$same([], $preview->warnings('array'), 'new media preview validates without requesting the unreachable source');
-	$same(0, (int) $wire->pages->get($newPath)->id, 'new media preview does not create a Page');
-	$same($beforeDirectories, $assetDirectories(), 'new media preview does not create any page files directory');
-	$same($beforeCount, $assetCount(), 'new media preview does not register assets');
-	$liveFileCalls = [];
-	$observe = static function(HookEvent $event) use (&$liveFileCalls): void {
-		if($event->object instanceof FlexPagefile || $event->object instanceof FlexPageimage) $liveFileCalls[] = $event->method;
-	};
-	$filenameHook = $wire->addHookBefore('Pagefile::filename', $observe);
-	$urlHook = $wire->addHookBefore('Pagefile::httpUrl', $observe);
-	try {
-		$same([], $import($data, $second->path(), false)->warnings('array'), 'existing media preview succeeds');
-		$same([], $liveFileCalls, 'comparison and preview never ask native files for a live path or URL');
-	} finally {
-		$wire->removeHook($filenameHook);
-		$wire->removeHook($urlHook);
-	}
-	$same($before, $read()->rawArray(), 'preview does not persist media metadata or replace existing values');
-
-	$same([], $import($data, $second->path(), true)->warnings('array'), 'confirmed media import reuses destination originals');
-	$imported = $read();
-	$same('Imported title', $imported->heading, 'confirmed media import persists the whole field');
-	$same(array_reverse($docIds), $originalIds($imported->documents), 'later exact match keeps its own asset; earlier hash-only match uses the other asset');
-	$same('First author', $imported->documents->first()->getFieldValue('credit', false), 'first identical file retains its own custom metadata');
-	$same('Second author', $imported->documents->last()->getFieldValue('credit', false), 'second identical file retains its own custom metadata');
-	$same('Second description', $imported->documents->last()->rawDescription(), 'ordinary file description survives');
-	$same(true, $imported->documents->first()->hidden(), 'import hides a previously visible file');
-	$same(false, $imported->documents->last()->hidden(), 'import unhides a previously hidden file');
-	$importedImage = $imported->images->first();
-	$same(true, $importedImage->hidden(), 'import preserves the hidden image flag');
-	$same($imageId, $importedImage->assetId(), 'existing Image retains destination asset identity');
-	$same(hash_file('sha256', $imagePath), hash_file('sha256', $importedImage->filename()), 'image bytes agree with the source checksum');
-	$same('Bildbeschreibung', $importedImage->rawDescription($language), 'image alternate description persists');
-	$same('hero', (string) $importedImage->tags, 'image tags persist');
-	$same($sourceImage->focus(), $importedImage->focus(), 'image focus values persist');
-	$same('Fotografin', $importedImage->getFieldValue('credit', false)->getLanguageValue($language), 'image custom language value persists');
-	$asset = $type->media()->asset($imageId);
-	$same([(int) $second->id, (int) $field->id, 'images'], [(int) $asset['pages_id'], (int) $asset['fields_id'], $asset['address']], 'file remains owned by the destination page, field and property');
-	$same($beforeCount, $assetCount(), 'confirmed reuse does not create asset records');
-	$expected = $imported->rawArray();
-	$repeat = $import($data, $second->path(), false);
-	$same([], $repeat->warnings('array'), 'unchanged approved media descriptors validate');
-	$assert(!in_array($name, $repeat->first()->get('_importChanges') ?: [], true), 'unchanged target media are not reported as edited');
-	$same([], $import($data, $second->path(), true)->warnings('array'), 'confirmed media reimport succeeds');
-	$same($expected, $read()->rawArray(), 'confirmed reimport is idempotent');
-
-	foreach([null, 'false'] as $hidden) {
-		$bad = $data;
-		if($hidden === null) unset($bad['values']['images']['value'][0]['hidden']);
-		else $bad['values']['images']['value'][0]['hidden'] = $hidden;
-		$rejected = $import($bad, $second->path(), true);
-		$assert(str_contains($rejected->warnings('string'), 'images.1'), 'missing or non-boolean hidden flag is rejected');
-		$same($expected, $read()->rawArray(), 'invalid visibility leaves existing media unchanged');
-	}
-
-	$bad = $data;
-	$bad['values']['heading']['value'] = 'Rejected change';
-	$bad['values']['images']['value'][0]['sha256'] = 'invalid';
-	$rejected = $import($bad, $second->path(), true);
-	$assert(str_contains($rejected->warnings('string'), 'images.1'), 'invalid original descriptor is mentioned in the native report');
-	$same($expected, $read()->rawArray(), 'invalid image leaves the entire existing field unchanged');
-
-	$missingSource = $data;
-	$missingSource['values']['heading']['value'] = 'Rejected change';
-	$missingSource['values']['images']['value'][0]['sha256'] = str_repeat('0', 64);
-	$failedDownload = $import($missingSource, $second->path(), true);
-	$assert(str_contains($failedDownload->warnings('string'), 'images.1'), 'unreachable approved source is reported at its property');
-	$same($expected, $read()->rawArray(), 'download failure leaves the entire existing field unchanged');
-	$same($beforeCount, $assetCount(), 'failed import leaves no new asset records');
-	$same($beforeDirectories, $assetDirectories(), 'preview, reuse and failure add no page files directories');
-
-	$missingOriginal = $read()->images->first()->filename();
-	$assert(unlink($missingOriginal), 'target fixture has an unavailable registered original');
-	$same([], $import($data, $second->path(), false)->warnings('array'), 'a missing target original does not prevent test import');
-	$assert(!is_file($missingOriginal), 'preview does not restore an unavailable target original');
-	$emptyImages = $data;
-	$emptyImages['values']['images']['value'] = [];
-	$same([], $import($emptyImages, $second->path(), true)->warnings('array'), 'confirmed import can replace a collection with an unavailable target original');
-	$same(0, $read()->images->count(), 'missing target original was removed from the collection');
-
-	// Custom layouts may not be resolvable read-only. The module must not call the path hook to find out.
-	$probePage = $wire->pages->getFresh($second->id);
-	$pathCalls = 0;
-	$pathHook = $wire->addHookBefore('PagefilesManager::path', static function() use (&$pathCalls): void { ++$pathCalls; });
-	try {
-		$options = ['caller' => $importer, 'importType' => 'update', 'commit' => false];
-		$type->exportValue($probePage, $field, $target, $options);
-		$type->importValue($probePage, $field, json_encode($data, JSON_THROW_ON_ERROR), $options);
-		$same(0, $pathCalls, 'comparison and preview also leave custom PagefilesManager paths alone');
-	} finally {
-		$wire->removeHook($pathHook);
-	}
+	$same([], $import($data, $second->path(), false)->warnings('array'), 'existing media preview succeeds');
+	$same([], $liveFileCalls, 'comparison and preview never ask native files for a live path or URL');
 } finally {
-	$wire->config->fieldtypeFlexPagesImportHosts = $previousHosts;
+	$wire->removeHook($filenameHook);
+	$wire->removeHook($urlHook);
+}
+$same($before, $read()->rawArray(), 'preview does not persist media metadata or replace existing values');
+
+$same([], $import($data, $second->path(), true)->warnings('array'), 'confirmed media import reuses destination originals without a configured source host');
+$imported = $read();
+$same('Imported title', $imported->heading, 'confirmed media import persists the whole field');
+$same(array_reverse($docIds), $originalIds($imported->documents), 'later exact match keeps its own asset; earlier hash-only match uses the other asset');
+$same('First author', $imported->documents->first()->getFieldValue('credit', false), 'first identical file retains its own custom metadata');
+$same('Second author', $imported->documents->last()->getFieldValue('credit', false), 'second identical file retains its own custom metadata');
+$same('Second description', $imported->documents->last()->rawDescription(), 'ordinary file description survives');
+$same(true, $imported->documents->first()->hidden(), 'import hides a previously visible file');
+$same(false, $imported->documents->last()->hidden(), 'import unhides a previously hidden file');
+$importedImage = $imported->images->first();
+$same(true, $importedImage->hidden(), 'import preserves the hidden image flag');
+$same($imageId, $importedImage->assetId(), 'existing Image retains destination asset identity');
+$same(hash_file('sha256', $imagePath), hash_file('sha256', $importedImage->filename()), 'image bytes agree with the source checksum');
+$same('Bildbeschreibung', $importedImage->rawDescription($language), 'image alternate description persists');
+$same('hero', (string) $importedImage->tags, 'image tags persist');
+$same($sourceImage->focus(), $importedImage->focus(), 'image focus values persist');
+$same('Fotografin', $importedImage->getFieldValue('credit', false)->getLanguageValue($language), 'image custom language value persists');
+$asset = $type->media()->asset($imageId);
+$same([(int) $second->id, (int) $field->id, 'images'], [(int) $asset['pages_id'], (int) $asset['fields_id'], $asset['address']], 'file remains owned by the destination page, field and property');
+$same($beforeCount, $assetCount(), 'confirmed reuse does not create asset records');
+$expected = $imported->rawArray();
+$repeat = $import($data, $second->path(), false);
+$same([], $repeat->warnings('array'), 'unchanged media descriptors validate');
+$assert(!in_array($name, $repeat->first()->get('_importChanges') ?: [], true), 'unchanged target media are not reported as edited');
+$same([], $import($data, $second->path(), true)->warnings('array'), 'confirmed media reimport succeeds');
+$same($expected, $read()->rawArray(), 'confirmed reimport is idempotent');
+
+foreach([null, 'false'] as $hidden) {
+	$bad = $data;
+	if($hidden === null) unset($bad['values']['images']['value'][0]['hidden']);
+	else $bad['values']['images']['value'][0]['hidden'] = $hidden;
+	$rejected = $import($bad, $second->path(), true);
+	$assert(str_contains($rejected->warnings('string'), 'images.1'), 'missing or non-boolean hidden flag is rejected');
+	$same($expected, $read()->rawArray(), 'invalid visibility leaves existing media unchanged');
+}
+
+$bad = $data;
+$bad['values']['heading']['value'] = 'Rejected change';
+$bad['values']['images']['value'][0]['sha256'] = 'invalid';
+$rejected = $import($bad, $second->path(), true);
+$assert(str_contains($rejected->warnings('string'), 'images.1'), 'invalid original descriptor is mentioned in the native report');
+$same($expected, $read()->rawArray(), 'invalid image leaves the entire existing field unchanged');
+
+$missingSource = $data;
+$missingSource['values']['heading']['value'] = 'Rejected change';
+$missingSource['values']['images']['value'][0]['sha256'] = str_repeat('0', 64);
+$failedDownload = $import($missingSource, $second->path(), true);
+$assert(str_contains($failedDownload->warnings('string'), 'images.1: The Flex file source has no public IP address.'), 'source without a public IP is reported at its property');
+$same($expected, $read()->rawArray(), 'download failure leaves the entire existing field unchanged');
+$same($beforeCount, $assetCount(), 'failed import leaves no new asset records');
+$same($beforeDirectories, $assetDirectories(), 'preview, reuse and failure add no page files directories');
+
+$missingOriginal = $read()->images->first()->filename();
+$assert(unlink($missingOriginal), 'target fixture has an unavailable registered original');
+$same([], $import($data, $second->path(), false)->warnings('array'), 'a missing target original does not prevent test import');
+$assert(!is_file($missingOriginal), 'preview does not restore an unavailable target original');
+$emptyImages = $data;
+$emptyImages['values']['images']['value'] = [];
+$same([], $import($emptyImages, $second->path(), true)->warnings('array'), 'confirmed import can replace a collection with an unavailable target original');
+$same(0, $read()->images->count(), 'missing target original was removed from the collection');
+
+// Custom layouts may not be resolvable read-only. The module must not call the path hook to find out.
+$probePage = $wire->pages->getFresh($second->id);
+$pathCalls = 0;
+$pathHook = $wire->addHookBefore('PagefilesManager::path', static function() use (&$pathCalls): void { ++$pathCalls; });
+try {
+	$options = ['caller' => $importer, 'importType' => 'update', 'commit' => false];
+	$type->exportValue($probePage, $field, $target, $options);
+	$type->importValue($probePage, $field, json_encode($data, JSON_THROW_ON_ERROR), $options);
+	$same(0, $pathCalls, 'comparison and preview also leave custom PagefilesManager paths alone');
+} finally {
+	$wire->removeHook($pathHook);
 }

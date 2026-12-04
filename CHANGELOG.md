@@ -17,7 +17,7 @@
 ### Added
 
 - Optional per-property overwrite for editor uploads with the same saved filename.
-- Support native Pages Export/Import for Flex values, including nested Rows, translations, Page references, and File/Image originals from approved public HTTPS hosts.
+- Support native Pages Export/Import for Flex values, including nested Rows, translations, Page references, and File/Image originals.
 
 ### Changed
 

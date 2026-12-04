@@ -64,7 +64,7 @@ final class FlexPagesMedia extends Wire {
 				throw $this->failure($filePath, $this->_('Invalid Flex file descriptor.'));
 			}
 			$name = $this->filename($files, $item['name'] ?? null, $filePath);
-			$host = $this->approvedHost($item['url'] ?? null, $filePath);
+			$host = $this->httpsHost($item['url'] ?? null, $filePath);
 			$existing = $matches[$index] ?? null;
 			$meta = $existing ? $existing->baseline() : [];
 			if($existing) $used[$existing->assetId()] = true;
@@ -148,7 +148,7 @@ final class FlexPagesMedia extends Wire {
 		return $filename;
 	}
 
-	private function approvedHost(mixed $url, string $path): string {
+	private function httpsHost(mixed $url, string $path): string {
 		if(!is_string($url) || strlen($url) > 2048 || preg_match('/[\\\\\x00-\x20]/', $url) || !filter_var($url, FILTER_VALIDATE_URL)) {
 			throw $this->failure($path, $this->_('Invalid Flex file URL.'));
 		}
@@ -159,11 +159,7 @@ final class FlexPagesMedia extends Wire {
 			|| !preg_match('/^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/D', $host)) {
 			throw $this->failure($path, $this->_('Flex files require a public HTTPS hostname.'));
 		}
-		$allowed = $this->wire()->config->fieldtypeFlexPagesImportHosts;
-		foreach(is_array($allowed) ? $allowed : [] as $entry) {
-			if(is_string($entry) && $host === strtolower($entry)) return $host;
-		}
-		throw $this->failure($path, $this->_('The Flex file source host is not approved on this installation.'));
+		return $host;
 	}
 
 	/** Reserve every exact name/checksum match before assigning identical-content fallbacks in target order. */
