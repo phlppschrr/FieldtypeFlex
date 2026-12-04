@@ -404,7 +404,6 @@ Invalid Flex filename.,Nombre de archivo Flex no válido.,,site/modules/Fieldtyp
 The file extension is not allowed.,La extensión del archivo no está permitida.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,3bebfadc57fa6b03714b3f54326ce36e
 Invalid Flex file URL.,URL de archivo Flex no válida.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,20ffcd311f2d7f4c7c210777233c695a
 Flex files require a public HTTPS hostname.,Los archivos Flex requieren un nombre de host HTTPS público.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,83681488fc2db35e91ebedc078aa4429
-The Flex file source host is not approved on this installation.,El host de origen del archivo Flex no está autorizado en esta instalación.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,a2357ee4025a36587ff6792971591fe6
 Invalid Flex file descriptions.,Descripciones de archivo Flex no válidas.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,48f67caa9f32306c6bd427541169bedc
 Invalid Flex file description.,Descripción de archivo Flex no válida.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,274695c8b51a1575c2d8ca9b7e01e46f
 The target field does not support translated descriptions.,El campo de destino no admite descripciones traducidas.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,dbe979ec389e700a70c5b220a3a1b112
