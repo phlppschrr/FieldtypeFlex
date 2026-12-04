@@ -505,3 +505,18 @@ reduces initial input construction/DOM size, not hydration or save-time validati
 Only boolean true enables it; failures block saving until Retry succeeds, and
 schema/revision changes require reloading. The full-editor fallback is
 `flex_eager=1`. See [verification](#lazy-row-verification).
+
+## Prepare a GitHub release
+
+Update the version in the three module files and put the release notes in
+`CHANGELOG.md`. When the stable version increases on `main`, the Integration
+tests workflow builds the installation ZIP from that exact commit after all
+checks pass. It attaches the ZIP to a GitHub release draft for `v<version>`.
+You do not need to create the tag or build the ZIP locally.
+
+Open **Releases**, review the draft and publish it when ready. Ordinary pushes
+that do not increase the stable version, pre-releases, and pushes to other
+branches do not create a draft. Existing releases and drafts are left alone.
+For an already-tested version that has not been released yet, run **Actions →
+Integration tests → Run workflow** on `main` to prepare its draft without a
+version bump.
