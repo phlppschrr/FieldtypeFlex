@@ -506,18 +506,19 @@ Only boolean true enables it; failures block saving until Retry succeeds, and
 schema/revision changes require reloading. The full-editor fallback is
 `flex_eager=1`. See [verification](#lazy-row-verification).
 
-## Prepare a GitHub release
+## Tag a version
 
-Update the version in the three module files and put the release notes in
+Update the version in the three module files and record the changes in
 `CHANGELOG.md`. When the version increases on `main`, the Integration tests
 workflow creates a `v<version>` Git tag on the tested commit after all checks
-pass. For a stable version, it also builds the installation ZIP and attaches
-it to a GitHub release draft. Prerelease versions are tagged without creating
-a release draft. There is no need to tag or build a ZIP locally.
+pass. This applies to stable and prerelease versions. It does not create
+release drafts or move existing tags.
 
-Open **Releases**, review the draft and publish it when ready. Ordinary pushes
-without a version increase and pushes to other branches do not create tags
-or release drafts. The workflow never moves an existing tag or replaces an
-existing release. For a version already on `main` before this workflow was
-introduced, run **Actions → Integration tests → Run workflow** on `main` to
-apply the same checks and prepare its tag and, if stable, release draft.
+GitHub provides a ZIP for each version on the [Tags page](https://github.com/phlppschrr/FieldtypeFlex/tags).
+No separate package is built. If you want to announce a version, you can
+optionally publish a GitHub Release from its existing tag, with notes and
+without uploading a ZIP.
+
+For a version that was already on `main` before automatic tagging, run
+**Actions → Integration tests → Run workflow** on `main` to tag the version
+after the checks pass.

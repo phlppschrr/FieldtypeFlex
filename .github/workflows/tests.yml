@@ -59,7 +59,6 @@ jobs:
           FLEX_PROCESSWIRE_REF_FILE: ${{ matrix.processwire.ref_file }}
       - run: composer lint
       - run: composer validate --no-check-publish
-      - run: python3 scripts/package.py HEAD /tmp/FieldtypeFlex.zip
       - run: node --check FieldtypeFlex.js
       - run: node --check FlexMaintenance.js
       - run: php tests/integration.php
@@ -123,13 +122,13 @@ jobs:
             if [ -f "$log" ]; then tail -v -n 80 "$log"; fi
           done
 
-  release-draft:
-    name: Tag version and prepare release draft
+  version-tag:
+    name: Tag tested version
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     needs: [javascript, integration, core-fieldtypes]
     runs-on: ubuntu-latest
     concurrency:
-      group: fieldtypeflex-release-draft
+      group: fieldtypeflex-version-tag
       cancel-in-progress: false
     permissions:
       contents: write
@@ -138,7 +137,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Create tag and attach ZIP for stable versions
+      - name: Create version tag
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -156,7 +155,7 @@ jobs:
               exit 1
             fi
           fi
-          release_kind=$(python3 - "$previous" "$version" <<'PYCODE'
+          version_change=$(python3 - "$previous" "$version" <<'PYCODE'
           import re
           import sys
 
@@ -184,10 +183,10 @@ jobs:
           if old and version <= precedence(old):
               print("unchanged")
           else:
-              print("stable" if version[1] else "prerelease")
+              print("increased")
           PYCODE
           )
-          if [[ "$release_kind" == unchanged ]]; then
+          if [[ "$version_change" == unchanged ]]; then
             echo "No version increase ($previous → $version)."
             exit 0
           fi
@@ -199,26 +198,14 @@ jobs:
           done
 
           tag="v$version"
-          if [[ "$release_kind" == stable ]] && gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "A release or draft for $tag already exists; leaving it alone."
-            exit 0
-          fi
           if tagged_commit=$(git rev-parse --quiet --verify "refs/tags/${tag}^{commit}"); then
             if [[ "$tagged_commit" != "$GITHUB_SHA" ]]; then
               echo "::error::$tag already points to a different commit."
               exit 1
             fi
+            echo "$tag already points to $GITHUB_SHA."
           else
             gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" \
               -f "ref=refs/tags/$tag" -f "sha=$GITHUB_SHA" --silent
             echo "Created $tag at $GITHUB_SHA."
           fi
-          if [[ "$release_kind" == prerelease ]]; then
-            echo "Created or reused the prerelease tag only; no release draft."
-            exit 0
-          fi
-
-          zip="$RUNNER_TEMP/FieldtypeFlex-$version.zip"
-          python3 scripts/package.py "$GITHUB_SHA" "$zip"
-          gh release create "$tag" "$zip" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --draft --generate-notes --title "FieldtypeFlex $version"

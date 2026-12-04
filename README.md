@@ -6,7 +6,7 @@
 
 **Schema-defined structured content in a single ProcessWire field.**
 
-[![Version](https://img.shields.io/github/v/release/phlppschrr/FieldtypeFlex?label=version&color=eb1d61)](https://github.com/phlppschrr/FieldtypeFlex/releases)
+[![Version](https://img.shields.io/github/v/tag/phlppschrr/FieldtypeFlex?sort=semver&label=version&color=eb1d61)](https://github.com/phlppschrr/FieldtypeFlex/tags)
 ![ProcessWire 3.0.259+](https://img.shields.io/badge/ProcessWire-3.0.259%2B-1f2328)
 ![PHP 8.1+](https://img.shields.io/badge/PHP-8.1%2B-777bb4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
@@ -151,7 +151,7 @@ $withGalleries = $pages->find('content.blocks.gallery.count>1');
 
 **Requirements:** ProcessWire 3.0.259+, PHP 8.1+, MySQL 8.0+ or MariaDB 10.11+ (InnoDB).
 
-1. Copy the module to `/site/modules/FieldtypeFlex/`.
+1. Download the ZIP for your version from [GitHub Tags](https://github.com/phlppschrr/FieldtypeFlex/tags), unpack it, and copy its contents to `/site/modules/FieldtypeFlex/`.
 2. In ProcessWire Admin, go to **Modules → Refresh** and install **FieldtypeFlex**.
 3. Create a field of type **Flex** and add it to a template.
 

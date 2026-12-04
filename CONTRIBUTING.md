@@ -16,16 +16,10 @@ Keep changes focused and use the existing PHP and JavaScript conventions. Add or
 
 Before opening a pull request, run the applicable fixture checks and review the diff. Describe the user-visible behavior, the reason for the change and the verification you performed. Do not include private site data, passwords, generated fixtures or local logs.
 
-## Packaging
+## Version downloads
 
-Build an installation ZIP from a committed module version:
-
-```sh
-python3 scripts/package.py HEAD /tmp/FieldtypeFlex.zip
-```
-
-The archive retains documentation and runtime examples. Tests, fixture setup and
-CI remain in the source repository. Releases use commits and tags from this
-repository.
+GitHub generates the ZIP from the version tag. The archive retains
+documentation and runtime examples; tests, fixture setup and CI are excluded
+via `.gitattributes`. See [the tagging workflow](docs/development.md#tag-a-version).
 
 By contributing, you agree that your changes are provided under the project's [MIT License](LICENSE).
