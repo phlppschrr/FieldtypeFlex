@@ -13,7 +13,7 @@
 
 Define objects, typed repeatable blocks, and editable tables in PHP or JSON — version-controlled in Git, rendered with native ProcessWire Inputfields, and stored without extra Repeater pages or separate fields. Read values through the familiar ProcessWire API and query them with standard selectors.
 
-https://github.com/user-attachments/assets/1f0f0363-e581-4eac-a5f1-af1b1f82346a
+https://github.com/user-attachments/assets/3afda1d2-9287-45e1-bae0-95815964f123
 
 ---
 
