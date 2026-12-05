@@ -360,3 +360,34 @@ function flexTestJsonEquals(string $expected, string $actual): bool {
 		json_decode($actual, false, 512, JSON_THROW_ON_ERROR)
 	);
 }
+
+/** Fail a selected fixture write and return its cleanup action. */
+function flexTestFailWrite(WireDatabasePDO $db, string $trigger, string $operation, string $table, string $message, string $condition = ''): \Closure {
+	$table = $db->escapeTable($table);
+	$dialect = method_exists($db, 'dialect') ? $db->dialect()->name() : 'mysql';
+	$when = $condition === '' ? '' : " WHEN ($condition)";
+	if($dialect === 'pgsql') {
+		$pdo = $db->pdo('writer');
+		$message = $pdo->quote($message);
+		$pdo->exec('CREATE FUNCTION ' . $trigger . '() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION ' . $message . '; END; $$');
+		try {
+			$pdo->exec("CREATE TRIGGER $trigger BEFORE $operation ON \"$table\" FOR EACH ROW$when EXECUTE FUNCTION $trigger()");
+		} catch(\Throwable $e) {
+			$pdo->exec("DROP FUNCTION $trigger()");
+			throw $e;
+		}
+		return static function() use ($pdo, $trigger, $table): void {
+			$pdo->exec("DROP TRIGGER $trigger ON \"$table\"");
+			$pdo->exec("DROP FUNCTION $trigger()");
+		};
+	}
+	$message = $db->quote($message);
+	if($dialect === 'sqlite') {
+		$db->pdo('writer')->exec("CREATE TRIGGER $trigger BEFORE $operation ON `$table` FOR EACH ROW$when BEGIN SELECT RAISE(ABORT, $message); END");
+	} else {
+		$signal = "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT=$message";
+		$body = $condition === '' ? $signal : "BEGIN IF $condition THEN $signal; END IF; END";
+		$db->exec("CREATE TRIGGER $trigger BEFORE $operation ON `$table` FOR EACH ROW $body");
+	}
+	return static function() use ($db, $trigger): void { $db->exec("DROP TRIGGER $trigger"); };
+}

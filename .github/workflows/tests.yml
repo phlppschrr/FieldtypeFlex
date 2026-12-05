@@ -87,6 +87,46 @@ jobs:
             if [ -f "$log" ]; then tail -v -n 80 "$log"; fi
           done
 
+  alternate-databases:
+    runs-on: ubuntu-latest
+    name: ProcessWire 3.0.278 dev / PHP 8.4 / ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: SQLite
+            dbType: sqlite
+            driver: pdo_sqlite
+            postgres: ''
+          - name: PostgreSQL 17
+            dbType: pgsql
+            driver: pdo_pgsql
+            postgres: 'postgres:17'
+    services:
+      postgres:
+        image: ${{ matrix.postgres }}
+        env:
+          POSTGRES_DB: db
+          POSTGRES_USER: db
+          POSTGRES_PASSWORD: db
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd="pg_isready -U db -d db"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          extensions: ${{ matrix.driver }}, curl, gd, mbstring, fileinfo, dom
+          coverage: none
+      - run: bash scripts/setup-ci.sh
+        env:
+          FLEX_DB_TYPE: ${{ matrix.dbType }}
+          FLEX_DB_HOST: 127.0.0.1
+          FLEX_PROCESSWIRE_REF_FILE: scripts/processwire-alternate-db-ref.txt
+      - run: php tests/integration.php
+
   core-fieldtypes:
     runs-on: ubuntu-latest
     name: Native core Fieldtypes / PHP 8.3 / MariaDB 10.11
@@ -125,7 +165,7 @@ jobs:
   version-tag:
     name: Tag tested version
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    needs: [javascript, integration, core-fieldtypes]
+    needs: [javascript, integration, alternate-databases, core-fieldtypes]
     runs-on: ubuntu-latest
     concurrency:
       group: fieldtypeflex-version-tag

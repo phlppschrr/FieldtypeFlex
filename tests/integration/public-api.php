@@ -64,7 +64,8 @@ $same('Body &lt;HTML&gt;', $richLabelValue->label('body'), 'rich text property l
 $same('', $publicValue->optionLabel('choice', 'unknown'), 'unknown option has no label');
 $same(1, (new \ReflectionMethod(FlexValue::class, 'label'))->getNumberOfParameters(), 'label has one public purpose');
 $assert(!method_exists($publicValue, 'toArray'), 'no duplicate array export alias');
-$same('JSON NOT NULL', $type->getDatabaseSchema($publicField)['data'], 'canonical storage is JSON');
+$same($type->storage()->isSQLite() ? 'TEXT NOT NULL CHECK (json_valid(data))' : 'JSON NOT NULL',
+	$type->getDatabaseSchema($publicField)['data'], 'canonical storage validates JSON');
 $assert(!method_exists($type, 'migrateStorage'), 'no pre-release storage mode migration API');
 $assert(!method_exists($type, 'upgradeRowStorage'), 'no pre-release projection migration API');
 

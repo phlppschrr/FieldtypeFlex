@@ -1,11 +1,14 @@
 <?php
 // Used only inside the isolated DDEV fixture. The generated password is ignored.
+$dbType = getenv('FLEX_DB_TYPE') ?: 'mysql';
 return [
 	'profile'   => 'site-blank',
+	'dbType'    => $dbType,
 	'dbName'    => 'db',
 	'dbUser'    => 'db',
 	'dbPass'    => 'db',
 	'dbHost'    => getenv('FLEX_DB_HOST') ?: 'db',
+	'dbPort'    => $dbType === 'pgsql' ? 5432 : 3306,
 	'username'  => 'admin',
 	'userpass'  => trim(file_get_contents(dirname(__DIR__) . '/.dev/admin-password')),
 	'useremail' => 'admin@example.test',

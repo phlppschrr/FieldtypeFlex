@@ -179,16 +179,16 @@ $same($readBefore, $snapshot(), 'orphan inventory preserves JSON, search/row pro
 $preview = $type->checkRenames($assetField);
 // A projection SQL failure must roll back the canonical update and preserve the same reusable preview.
 $trigger = 'flex_maintenance_failure_' . bin2hex(random_bytes(3));
-$db->exec("CREATE TRIGGER $trigger BEFORE INSERT ON fieldtype_flex_rows FOR EACH ROW BEGIN IF NEW.fields_id=" . (int) $assetField->id . " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='maintenance projection failure'; END IF; END");
+$dropFailure = flexTestFailWrite($db, $trigger, 'INSERT', 'fieldtype_flex_rows', 'maintenance projection failure', "NEW.fields_id=" . (int) $assetField->id);
 try { $failure = $type->applyRenames($assetField, $preview); }
-finally { $db->exec("DROP TRIGGER $trigger"); }
+finally { $dropFailure(); }
 $same(0, $failure['changed'], 'SQL failure never reports an applied page');
 $same(FlexStorage::revision($originalRows), FlexStorage::revision($store->persisted($page, $assetField)), 'SQL failure rolls back exact canonical values');
 $same('old_file', $type->media()->asset($rootAsset, true)['address'], 'SQL failure preserves media address');
 $trigger = 'flex_maintenance_asset_failure_' . bin2hex(random_bytes(3));
-$db->exec("CREATE TRIGGER $trigger BEFORE UPDATE ON fieldtype_flex_assets FOR EACH ROW BEGIN IF NEW.fields_id=" . (int) $assetField->id . " AND NEW.address='file' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='maintenance asset failure'; END IF; END");
+$dropFailure = flexTestFailWrite($db, $trigger, 'UPDATE', 'fieldtype_flex_assets', 'maintenance asset failure', "NEW.fields_id=" . (int) $assetField->id . " AND NEW.address='file'");
 try { $failure = $type->applyRenames($assetField, $preview); }
-finally { $db->exec("DROP TRIGGER $trigger"); }
+finally { $dropFailure(); }
 $same(0, $failure['changed'], 'ownership SQL failure reports no successful migration');
 $same($readBefore, $snapshot(), 'ownership SQL failure rolls back JSON, search, row projection and assets together');
 $same(1, $type->applyRenames($assetField, $preview)['changed'], 'same preview can retry a rolled-back SQL failure');

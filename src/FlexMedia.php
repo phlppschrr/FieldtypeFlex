@@ -1175,6 +1175,7 @@ class FlexImages extends Pageimages {
 class FlexMedia extends Wire {
 	private FieldtypeFlex $type;
 	private ?WireDatabasePDO $stagingDatabase = null;
+	private ?FlexSQLiteMediaJournal $sqliteJournal = null;
 	private array $manifest = [];
 
 	/**
@@ -1284,7 +1285,39 @@ class FlexMedia extends Wire {
 		return $meta;
 	}
 
+	/** Only this small set of staging mutations is durable outside the field transaction. @internal */
+	public static function writeJournalRecord(WireDatabasePDO $db, string $command, array $args): void {
+		$sql = match($command) {
+			'reserve' => 'INSERT INTO fieldtype_flex_assets (asset_id,fields_id,pages_id,address,basename,state,draft,expires,data) VALUES (:id,:field,:page,:address,:name,:state,:draft,:expires,:data)',
+			'discard' => 'DELETE FROM fieldtype_flex_assets WHERE asset_id=:id',
+			'metadata' => 'UPDATE fieldtype_flex_assets SET data=:data WHERE asset_id=:id',
+			'finish' => "UPDATE fieldtype_flex_assets SET state='staged',data=:data WHERE asset_id=:id",
+			'abandon' => "UPDATE fieldtype_flex_assets SET state='pending_delete' WHERE asset_id=:id",
+		};
+		$db->pdo('writer')->prepare($sql)->execute($args);
+	}
+
+	private function sqliteJournal(): FlexSQLiteMediaJournal {
+		if(!$this->sqliteJournal) {
+			require_once __DIR__ . '/FlexSQLiteMediaJournal.php';
+			$this->sqliteJournal = new FlexSQLiteMediaJournal($this->type);
+		}
+		return $this->sqliteJournal;
+	}
+
+	private function stageWrite(string $command, array $args): void {
+		if($this->type->storage()->isSQLite()) {
+			$this->sqliteJournal()->write($command, $args);
+		} else {
+			self::writeJournalRecord($this->journal(), $command, $args);
+		}
+	}
+
 	private function journal(): WireDatabasePDO {
+		if($this->type->storage()->isSQLite()) {
+			if($this->sqliteJournal()->recover()) $this->manifest = [];
+			return $this->wire()->database;
+		}
 		if(!$this->wire()->database->inTransaction()) {
 			return $this->wire()->database;
 		}
@@ -1292,11 +1325,20 @@ class FlexMedia extends Wire {
 			$config = clone $this->wire()->config;
 			$options = is_array($config->dbOptions) ? $config->dbOptions : [];
 			$options[\PDO::ATTR_PERSISTENT] = false;
+			// A dialect-specific PDO option overrides the global setting on newer Core.
+			$dialect = strtolower((string) $config->dbType);
+			foreach($options as $key => &$values) {
+				if(is_string($key) && strtolower($key) === $dialect && is_array($values)) $values[\PDO::ATTR_PERSISTENT] = false;
+			}
+			unset($values);
 			$config->dbOptions = $options;
-			$this->stagingDatabase = WireDatabasePDO::getInstance($config);
-			if($this->stagingDatabase->inTransaction()) {
+			$staging = WireDatabasePDO::getInstance($config);
+			// inTransaction() on an unopened connection always returns false.
+			$staging->pdo('writer');
+			if($staging->inTransaction()) {
 				throw new WireException($this->_('Media staging requires an independent connection'));
 			}
+			$this->stagingDatabase = $staging;
 		}
 		return $this->stagingDatabase;
 	}
@@ -1309,14 +1351,19 @@ class FlexMedia extends Wire {
 	 * @return array|null
 	 */
 	public function asset(string $id, bool $lock = false): ?array {
-		if(!$lock && array_key_exists($id, $this->manifest)) {
+		$sqlite = $this->type->storage()->isSQLite();
+		// SQLite sees the caller's uncommitted view. Do not retain it across savepoint/outer rollback.
+		$cache = !$lock && (!$sqlite || !$this->wire()->database->inTransaction());
+		if($cache && ($sqlite ? isset($this->manifest[$id]) : array_key_exists($id, $this->manifest))) {
 			return $this->manifest[$id];
 		}
-		$db = $lock ? $this->wire()->database : $this->journal();
-		$q = $db->pdo('writer')->prepare('SELECT * FROM fieldtype_flex_assets WHERE asset_id=:id' . ($lock ? ' FOR UPDATE' : ''));
+		$db = $lock && !$sqlite ? $this->wire()->database : $this->journal();
+		// Outside a transaction this is a fresh writer read, not a held row lock.
+		$suffix = $this->type->storage()->lockSuffix($lock && (!$sqlite || $db->inTransaction()));
+		$q = $db->pdo('writer')->prepare('SELECT * FROM fieldtype_flex_assets WHERE asset_id=:id' . $suffix);
 		$q->execute(['id' => $id]);
 		$record = $q->fetch(\PDO::FETCH_ASSOC) ?: null;
-		if(!$lock) {
+		if($cache) {
 			$this->manifest[$id] = $record;
 		}
 		return $record;
@@ -1372,6 +1419,7 @@ class FlexMedia extends Wire {
 	 * @return void
 	 */
 	public function prefetch(array $raw): void {
+		if($this->type->storage()->isSQLite() && $this->wire()->database->inTransaction()) return;
 		$ids = [];
 		foreach(self::records($raw) as $record) {
 			if(!array_key_exists($record['meta']['id'], $this->manifest)) {
@@ -1431,7 +1479,6 @@ class FlexMedia extends Wire {
 		if(PagefilesManager::dirToPageID($directory) !== (int) $files->page->id) {
 			throw new WireException($this->_('Page assets directory does not match the Flex owner'));
 		}
-		$q = $this->journal()->pdo('writer')->prepare('INSERT INTO fieldtype_flex_assets (asset_id,fields_id,pages_id,address,basename,state,draft,expires,data) VALUES (:id,:field,:page,:address,:name,:state,:draft,:expires,:data)');
 		$data = [
 			'kind'      => $files instanceof Pageimages ? 'image' : 'file',
 			'directory' => $directory,
@@ -1440,7 +1487,7 @@ class FlexMedia extends Wire {
 		if($state === 'cloning' && $files->page->get('_cloning') instanceof Page) {
 			$data['source_page'] = (int) $files->page->get('_cloning')->id;
 		}
-		$q->execute([
+		$this->stageWrite('reserve', [
 			'id'      => $id,
 			'field'   => $files->field->id,
 			'page'    => $files->page->id,
@@ -1481,8 +1528,8 @@ class FlexMedia extends Wire {
 			foreach($field->type->getPagefiles($files->page, $field) as $image) if($overlaps($image->basename())) return true;
 		}
 		// Include staged/reserved Flex originals, even if their bytes are not yet visible.
-		$q = $this->journal()->prepare('SELECT basename,data FROM fieldtype_flex_assets WHERE pages_id=? AND basename LIKE ?');
-		$q->execute([$files->page->id, addcslashes($stem, '_%\\') . '.%']);
+		$q = $this->journal()->prepare("SELECT basename,data FROM fieldtype_flex_assets WHERE pages_id=? AND basename LIKE ? ESCAPE '='");
+		$q->execute([$files->page->id, strtr($stem, ['=' => '==', '%' => '=%', '_' => '=_']) . '.%']);
 		foreach($q->fetchAll(\PDO::FETCH_ASSOC) as $row) {
 			if($overlaps($row['basename']) && (json_decode($row['data'], true, 64, JSON_THROW_ON_ERROR)['kind'] ?? '') === 'image') return true;
 		}
@@ -1535,7 +1582,7 @@ class FlexMedia extends Wire {
 			try {
 				$record = $this->reserve($files, $id, $name, $state);
 			} catch(\PDOException $error) {
-				if(!$exactName && ($error->errorInfo[1] ?? null) === 1062 && $this->assetByName($files->page, $name)) continue;
+				if(!$exactName && in_array($error->errorInfo[1] ?? null, [1062, 19, 2067], true) && $this->assetByName($files->page, $name)) continue;
 				throw $error;
 			}
 			$created = false;
@@ -1550,7 +1597,7 @@ class FlexMedia extends Wire {
 			} finally {
 				if(!$created) {
 					// Never let a racing native file become eligible for the staged collector.
-					$this->journal()->prepare('DELETE FROM fieldtype_flex_assets WHERE asset_id=:id')->execute(['id' => $id]);
+					$this->stageWrite('discard', ['id' => $id]);
 					unset($this->manifest[$id]);
 				}
 			}
@@ -1633,13 +1680,13 @@ class FlexMedia extends Wire {
 			// Only discard paths we created exclusively. A racing native file is
 			// not ours and must never become eligible for the staged collector.
 			foreach($copied as $path) unlink($path);
-			$this->journal()->prepare('DELETE FROM fieldtype_flex_assets WHERE asset_id=:id')->execute(['id' => $stageId]);
+			$this->stageWrite('discard', ['id' => $stageId]);
 			unset($this->manifest[$stageId]);
 			throw $error;
 		}
 		$data = json_decode($record['data'], true, 64, JSON_THROW_ON_ERROR);
 		$data['renameFrom'] = ['id' => $file->assetId(), 'basename' => $owner['basename']];
-		$this->journal()->prepare('UPDATE fieldtype_flex_assets SET data=:data WHERE asset_id=:id')->execute([
+		$this->stageWrite('metadata', [
 			'data' => json_encode($data, JSON_THROW_ON_ERROR),
 			'id' => $stageId,
 		]);
@@ -1680,8 +1727,7 @@ class FlexMedia extends Wire {
 		}
 		$data = json_decode($record['data'], true, 64, JSON_THROW_ON_ERROR);
 		$data['meta'] = self::describe($file, $file->assetId());
-		$q = $this->journal()->pdo('writer')->prepare("UPDATE fieldtype_flex_assets SET state='staged',data=:data WHERE asset_id=:id");
-		$q->execute([
+		$this->stageWrite('finish', [
 			'data' => json_encode($data, JSON_THROW_ON_ERROR),
 			'id'   => $file->assetId(),
 		]);
@@ -1708,8 +1754,7 @@ class FlexMedia extends Wire {
 		) {
 			return;
 		}
-		$q = $this->journal()->pdo('writer')->prepare("UPDATE fieldtype_flex_assets SET state='pending_delete' WHERE asset_id=:id");
-		$q->execute(['id' => $id]);
+		$this->stageWrite('abandon', ['id' => $id]);
 		unset($this->manifest[$id]);
 		if(!$this->wire()->database->inTransaction()) {
 			$this->sweep($page, $field);
@@ -1986,7 +2031,7 @@ class FlexMedia extends Wire {
 	/** Transfer physical staging ownership to the stable ID inside the field transaction. */
 	private function commitRename(Page $page, Field $field, array $record, array $owner): array {
 		$db = $this->wire()->database;
-		$q = $db->prepare('SELECT * FROM fieldtype_flex_assets WHERE pages_id=:page AND basename=:name FOR UPDATE');
+		$q = $db->prepare('SELECT * FROM fieldtype_flex_assets WHERE pages_id=:page AND basename=:name' . $this->type->storage()->lockSuffix());
 		$q->execute(['page' => $page->id, 'name' => $record['meta']['basename']]);
 		$stage = $q->fetch(\PDO::FETCH_ASSOC);
 		$data = $stage ? json_decode($stage['data'], true, 64, JSON_THROW_ON_ERROR) : [];
@@ -2129,6 +2174,7 @@ class FlexMedia extends Wire {
 		if($db->inTransaction()) {
 			throw new WireException($this->_('Run Flex file cleanup after the outer database transaction commits'));
 		}
+		if($this->type->storage()->isSQLite()) $this->sqliteJournal()->recover();
 		if($limit < 1 || $limit > 1000) {
 			throw new WireException($this->_('Invalid cleanup limit'));
 		}

@@ -223,6 +223,20 @@ Measure representative editor pages in the browser before enabling lazy loading.
 Compare initial rendering and first-open latency with ordinary collapsed rows.
 Keep test suites and other writes out of measurement series.
 
+## SQLite and PostgreSQL integration fixtures
+
+On a fresh disposable checkout with PHP’s `pdo_sqlite` extension, run:
+
+    FLEX_DB_TYPE=sqlite FLEX_PROCESSWIRE_REF_FILE=scripts/processwire-alternate-db-ref.txt bash scripts/setup-ci.sh
+    php tests/integration.php
+
+For PostgreSQL, use PHP’s `pdo_pgsql` extension and a disposable PostgreSQL 16+
+server, then set `FLEX_DB_TYPE=pgsql FLEX_DB_HOST=127.0.0.1` instead. The CI
+fixture expects the database and user to be named `db`, with password `db`.
+
+The same integration suite runs against SQLite, PostgreSQL and MySQL/MariaDB. SQL failure
+fixtures use native triggers for each dialect instead of mocking failed saves.
+
 ## Native core Fieldtype baseline
 
 The separate `core-fieldtypes` CI job runs 13 unmodified native WireTests from

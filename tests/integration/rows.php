@@ -53,14 +53,20 @@ $engineProbe = clone $structured;
 $engineProbe->name = 'flex_engine_' . bin2hex(random_bytes(4));
 $engineTable = $wire->database->escapeTable($engineProbe->table);
 $throws(fn() => $type->storage()->requireTransactional($engineProbe), 'missing field table fails the transactional requirement');
-$wire->database->exec("CREATE TABLE `$engineTable` (pages_id INT UNSIGNED PRIMARY KEY) ENGINE=MyISAM");
-try {
-	$throws(fn() => $type->storage()->requireTransactional($engineProbe), 'nontransactional field table is rejected despite InnoDB default');
-	$wire->database->exec("ALTER TABLE `$engineTable` ENGINE=InnoDB");
-	$type->storage()->requireTransactional($engineProbe);
-	$assert(true, 'actual InnoDB field table satisfies the transactional requirement');
-} finally {
-	$wire->database->exec("DROP TABLE `$engineTable`");
+if($type->storage()->isSQLite() || $type->storage()->isPostgreSQL()) {
+	$type->storage()->requireTransactional($structured);
+	$table = $wire->database->escapeTable($structured->table);
+	$throws(fn() => $wire->database->exec("UPDATE `$table` SET data='not json'"), 'canonical table rejects invalid JSON', \PDOException::class);
+} else {
+	$wire->database->exec("CREATE TABLE `$engineTable` (pages_id INT UNSIGNED PRIMARY KEY) ENGINE=MyISAM");
+	try {
+		$throws(fn() => $type->storage()->requireTransactional($engineProbe), 'nontransactional field table is rejected despite InnoDB default');
+		$wire->database->exec("ALTER TABLE `$engineTable` ENGINE=InnoDB");
+		$type->storage()->requireTransactional($engineProbe);
+		$assert(true, 'actual InnoDB field table satisfies the transactional requirement');
+	} finally {
+		$wire->database->exec("DROP TABLE `$engineTable`");
+	}
 }
 $rows = $page->{$name}->slides;
 $otherRow = $rows->addRow('item', [
@@ -163,7 +169,7 @@ $badRows->flexDefinition = json_encode([
 ]);
 $assert($type->getDefinitions($badRows, $page)->property('outer.item.inner')['kind'] === 'rows', 'nested repeatable set is supported');
 $triggerName = 'flex_rows_failure_' . bin2hex(random_bytes(3));
-$wire->database->exec("CREATE TRIGGER $triggerName BEFORE INSERT ON fieldtype_flex_rows FOR EACH ROW BEGIN IF NEW.fields_id=" . (int) $structured->id . " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture projection failure'; END IF; END");
+$dropFailure = flexTestFailWrite($wire->database, $triggerName, 'INSERT', 'fieldtype_flex_rows', 'fixture projection failure', "NEW.fields_id=" . (int) $structured->id);
 try {
 	$page = $wire->pages->getFresh($id);
 	$page->of(false);
@@ -172,7 +178,7 @@ try {
 	$assert(!$wire->database->inTransaction(), 'failed owned save closes its transaction');
 	$same($originalRows, $wire->pages->getFresh($id)->getUnformatted($name)->rawArray(), 'projection failure retains previous canonical values');
 } finally {
-	$wire->database->exec("DROP TRIGGER $triggerName");
+	$dropFailure();
 }
 // Native editor seam: complete POST, stable order, deferred fields and tamper rejection.
 $page = $wire->pages->getFresh($id);

@@ -58,11 +58,11 @@ $rotatedHash = hash_file('sha256', $path);
 $assert($rotatedHash !== $originalHash, 'rotate edits the original bytes during form processing, before field save');
 $same([40, 60], array_slice(getimagesize($path), 0, 2), 'rotation swaps the original dimensions in place');
 $trigger = 'flex_action_failure_' . bin2hex(random_bytes(3));
-$wire->database->exec("CREATE TRIGGER $trigger BEFORE UPDATE ON fieldtype_flex_assets FOR EACH ROW BEGIN IF NEW.fields_id=" . (int) $f->id . " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture failure'; END IF; END");
+$dropFailure = flexTestFailWrite($wire->database, $trigger, 'UPDATE', 'fieldtype_flex_assets', 'fixture failure', "NEW.fields_id=" . (int) $f->id);
 try {
 	$throws(fn() => $page->save($f->name), 'subsequent field save can fail independently of image transformation', \PDOException::class);
 } finally {
-	$wire->database->exec("DROP TRIGGER $trigger");
+	$dropFailure();
 }
 $same($stored, $type->storage()->persisted($page, $f), 'failed save leaves canonical metadata at its last successful revision');
 $same($rotatedHash, hash_file('sha256', $path), 'failed save does not revert the native in-place edit');

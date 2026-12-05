@@ -699,7 +699,7 @@ php index.php flex cleanup content --path=blocks.notice --all --apply
 
 ## Notes and limitations
 
-- **Requirements:** ProcessWire 3.0.259+, PHP 8.1+, MySQL 8.0+ or MariaDB 10.11+ with InnoDB. SQLite and PostgreSQL are not supported.
+- **Requirements:** PHP 8.1+. MySQL 8.0+ or MariaDB 10.11+ with InnoDB on ProcessWire 3.0.259+, or SQLite 3.35+ (`pdo_sqlite`) and PostgreSQL 16+ (`pdo_pgsql`) on ProcessWire 3.0.278+. ProcessWire’s SQLite and PostgreSQL drivers are experimental.
 - **Core features not supported:** Native Page Versions save/restore, direct Fieldtype conversion (remove Flex fields before uninstalling), and automatic backlink discovery (`$page->links()`). See [Pages Export/Import](#pages-exportimport) for transfer prerequisites and file limits.
 - **Nested fields & editors:** Native Repeaters may contain Flex fields, but `Flex`, `Repeater`, `RepeaterMatrix`, `PageTable`, and `Password` cannot be Flex properties. `TinyMCE` is supported; `CKEditor` is not.
 - **Media cleanup:** Staged and orphaned files are cleaned up automatically in the background during normal requests (expired staging retries after 6 hours). Referenced and unknown files stay protected. See [automatic media work](docs/architecture.md#automatic-media-work).

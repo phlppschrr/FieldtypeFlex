@@ -112,3 +112,60 @@ try {
 } finally {
 	unset($GLOBALS['__flex_query_def_loads']);
 }
+
+// json_extract() returns native SQL scalars on SQLite. A stored string that
+// happens to look like JSON must not be decoded a second time.
+$page->of(false);
+$page->flex_test->name = '"Quoted"';
+$page->save($field->name);
+$same([], $find('flex_test.name=Quoted'), 'literal quotation marks survive JSON scalar extraction');
+$same([$id], $wire->pages->findIDs(['id' => $id, 'flex_test.name' => '"Quoted"']), 'quoted text matches its exact stored value');
+
+// PDO binds a fractional threshold as text; count expressions must compare it numerically.
+$same([$id], $find("{$countedField->name}.blocks.count>-0.5"), 'row count compares above a fractional threshold');
+$same([], $find("{$countedField->name}.photo.count<-0.5"), 'media count compares below a fractional threshold');
+
+$page->set($countedField->name, ['name' => 'MixedCase']);
+$page->save($countedField->name);
+$same([$id], $find("{$countedField->name}=mixedcase"), 'whole-field equality uses the search column collation');
+$page->get($countedField->name)->blocks->addRow('text');
+$page->save($countedField->name);
+$same([$id], $find("{$countedField->name}.blocks._type=text"), 'row type selector matches the exact key');
+$same([], $find("{$countedField->name}.blocks._type=TEXT"), 'row type identifiers are case-sensitive');
+
+// A blank whole-field selector includes both physical blank rows and absent rows.
+foreach(['saved' => 'Blank Flex value','missing' => 'No Flex row'] as $kind => $label) {
+	$blank = $wire->pages->newPage([
+		'template' => $template, 'parent' => 1,
+		'name' => 'flex-blank-' . bin2hex(random_bytes(5)), 'title' => $label,
+	]);
+	$pages[] = $blank;
+	$blank->save();
+	$blankIds[$kind] = (int) $blank->id;
+}
+$searchTable = $wire->database->escapeTable($countedField->table);
+$wire->database->prepare("DELETE FROM `$searchTable` WHERE pages_id IN (?,?)")->execute(array_values($blankIds));
+$wire->database->prepare("INSERT INTO `$searchTable` (pages_id,data,search) VALUES (?, '{}', '')")->execute([$blankIds['saved']]);
+$present = $wire->database->query("SELECT pages_id FROM `$searchTable` WHERE pages_id IN (" . implode(',', $blankIds) . ')')->fetchAll(\PDO::FETCH_COLUMN);
+$same([$blankIds['saved']], array_map('intval', $present), 'fixture distinguishes stored and absent whole-field rows');
+$all = "id=$id|" . implode('|', $blankIds) . ', sort=id';
+$same(array_values($blankIds), $wire->pages->findIDs("$all, {$countedField->name}="), 'whole-field blank matches both stored and absent rows');
+$same([$id], $wire->pages->findIDs("$all, {$countedField->name}!="), 'whole-field nonblank excludes both stored and absent blanks');
+
+// The whole-field SQL predicate must also treat a non-matching LEFT JOIN as blank.
+$join = $wire->wire(new DatabaseQuerySelect());
+$join->set('field', $countedField);
+$join->select('pages.id')->from('pages')
+	->leftjoin("`$searchTable` AS flex_blank ON flex_blank.pages_id=pages.id")
+	->where('pages.id IN (' . implode(',', [$id, ...$blankIds]) . ')')->orderby('pages.id');
+(new FlexQuery($type))->match($join, 'flex_blank', 'data', '=', '', true);
+$same(array_values($blankIds), array_map('intval', $join->execute()->fetchAll(\PDO::FETCH_COLUMN)), 'whole-field blank SQL predicate handles NULL from a left join');
+
+// Native derefAsPage=1 encodes an empty single reference as JSON false.
+$single = $createField('flex_single_reference_blank', ['link' => ['type' => 'page', 'derefAsPage' => 1]]);
+$page->set($single->name, ['link' => 0]);
+$page->save($single->name);
+$same(false, $type->storage()->persisted($page, $single)['link'], 'fixture persists the native false single-reference sentinel');
+$same([$id], $find("{$single->name}.link="), 'false single reference is blank');
+$same([], $find("{$single->name}.link=$second->id"), 'false single reference does not match an ID');
+$same([$id], $find("{$single->name}.link!=$second->id"), 'false single reference matches unequal ID');

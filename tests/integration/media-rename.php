@@ -118,11 +118,11 @@ foreach(['hero', 'row'] as $scope) {
 
 	// Fail after identity transfer, while promoting the new ownership record.
 	$triggerName = 'flex_rename_failure_' . bin2hex(random_bytes(3));
-	$wire->database->exec("CREATE TRIGGER $triggerName BEFORE UPDATE ON fieldtype_flex_assets FOR EACH ROW BEGIN IF NEW.fields_id=" . (int) $media->id . " AND NEW.state='committed' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture rename failure'; END IF; END");
+	$dropFailure = flexTestFailWrite($wire->database, $triggerName, 'UPDATE', 'fieldtype_flex_assets', 'fixture rename failure', "NEW.fields_id=" . (int) $media->id . " AND NEW.state='committed'");
 	try {
 		$throws(fn() => $page->save($media->name), "$scope injected SQL failure rejects rename", \PDOException::class);
 	} finally {
-		$wire->database->exec("DROP TRIGGER $triggerName");
+		$dropFailure();
 	}
 	$same($before, $type->storage()->persisted($page, $media), "$scope failed rename rolls canonical data back");
 	$same(basename($oldPath), $type->media()->asset($asset, true)['basename'], "$scope failed rename rolls ownership identity back");

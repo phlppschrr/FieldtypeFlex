@@ -74,11 +74,11 @@ $wrong = $root->rows->last()->docs; $wrong->draft($token);
 $foreignStage = $staged($wrong, $replacement, $file->basename());
 $throws(fn() => FlexMediaOverwrite::publish($file, $foreignStage, $revision, fn() => []), 'validated stage cannot cross row boundaries');
 $trigger = 'flex_ow_' . bin2hex(random_bytes(3));
-$wire->database->exec("CREATE TRIGGER $trigger BEFORE UPDATE ON fieldtype_flex_assets FOR EACH ROW BEGIN IF NEW.asset_id='$fileId' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='injected'; END IF; END");
+$dropFailure = flexTestFailWrite($wire->database, $trigger, 'UPDATE', 'fieldtype_flex_assets', 'injected', "NEW.asset_id='$fileId'");
 try {
 	$throws(fn() => FlexMediaOverwrite::publish($file, $stage, $revision, fn() => []), 'injected database error aborts before changing live filesystem', \PDOException::class);
 } finally {
-	$wire->database->exec("DROP TRIGGER $trigger");
+	$dropFailure();
 }
 $same('original', file_get_contents($file->filename()), 'SQL rollback retains original bytes');
 $same($revision, FlexStorage::revision($type->storage()->persisted($page, $field)), 'SQL rollback retains original metadata');

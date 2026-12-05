@@ -21,17 +21,52 @@ class FlexStorage extends Wire {
 		$this->type = $type;
 	}
 
+	/** Whether the installed ProcessWire site uses its SQLite dialect. */
+	public function isSQLite(): bool {
+		return $this->wire()->config->dbType === 'sqlite';
+	}
+
+	/** Whether the installed ProcessWire site uses its PostgreSQL dialect. */
+	public function isPostgreSQL(): bool {
+		return $this->wire()->config->dbType === 'pgsql';
+	}
+
+	/** Require the supported Core database dialects and baseline. */
+	public function requireSupportedDatabase(): void {
+		$config = $this->wire()->config;
+		if($config->dbType && !in_array($config->dbType, ['mysql', 'sqlite', 'pgsql'], true)) {
+			throw new WireException($this->_('FieldtypeFlex requires MySQL, MariaDB, SQLite or PostgreSQL'));
+		}
+		if(($this->isSQLite() || $this->isPostgreSQL()) && version_compare($config->version, '3.0.278', '<')) {
+			throw new WireException($this->_('FieldtypeFlex on SQLite or PostgreSQL requires ProcessWire 3.0.278 or newer'));
+		}
+	}
+
+	/** SQLite's Core-managed BEGIN IMMEDIATE already holds the database write lock. */
+	public function lockSuffix(bool $lock = true): string {
+		if(!$lock) return '';
+		if(!$this->isSQLite()) return ' FOR UPDATE';
+		if(!$this->wire()->database->inTransaction()) {
+			throw new WireException($this->_('A Flex locking read requires an active write transaction'));
+		}
+		return '';
+	}
+
 	/**
 	 * Module installation/upgrade only: never run DDL inside a field-save transaction.
 	 *
 	 * @return void
 	 */
 	public function install(): void {
+		$this->requireSupportedDatabase();
 		$db = $this->wire()->database;
 		if($db->inTransaction()) {
 			throw new WireException($this->_('Install Flex storage outside a database transaction'));
 		}
-		$db->exec('CREATE TABLE IF NOT EXISTS fieldtype_flex_rows (
+		// PostgreSQL's Core translator creates indexes as separate statements.
+		// Skip translated DDL for existing tables when installing/upgrading again.
+		if(!$db->tableExists('fieldtype_flex_rows')) {
+			$db->exec('CREATE TABLE IF NOT EXISTS fieldtype_flex_rows (
             fields_id INT UNSIGNED NOT NULL, pages_id INT UNSIGNED NOT NULL,
             set_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
             set_name LONGTEXT NOT NULL, row_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
@@ -46,7 +81,9 @@ class FlexStorage extends Wire {
             KEY schema_owner(fields_id,pages_id,schema_key,row_type),
             KEY parent_owner(fields_id,pages_id,parent_row_key,schema_key,row_type)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
-		$db->exec('CREATE TABLE IF NOT EXISTS fieldtype_flex_assets (
+		}
+		if(!$db->tableExists('fieldtype_flex_assets')) {
+			$db->exec('CREATE TABLE IF NOT EXISTS fieldtype_flex_assets (
             asset_id CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
             fields_id INT UNSIGNED NOT NULL, pages_id INT UNSIGNED NOT NULL,
             address LONGTEXT NOT NULL, basename VARCHAR(255) NOT NULL,
@@ -56,6 +93,10 @@ class FlexStorage extends Wire {
             PRIMARY KEY(asset_id), UNIQUE KEY page_basename(pages_id,basename),
             KEY owner_state(fields_id,pages_id,state), KEY expiry(state,expires)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4');
+		}
+		if($this->isSQLite()) {
+			$db->exec('CREATE TABLE IF NOT EXISTS fieldtype_flex_receipts (token CHAR(32) NOT NULL PRIMARY KEY)');
+		}
 	}
 
 	/**
@@ -70,8 +111,12 @@ class FlexStorage extends Wire {
 		$db = $this->wire()->database;
 		$own = !$db->inTransaction();
 		$point = 'flex_' . ++self::$savepoint;
+		// In PostgreSQL even ROLLBACK TO must bypass the dialect's per-statement savepoint.
+		$coreSavepoints = $this->isPostgreSQL();
 		if($own) {
 			$db->beginTransaction();
+		} else if($coreSavepoints) {
+			$db->savepointCreate($point);
 		} else {
 			$db->exec("SAVEPOINT $point");
 		}
@@ -79,6 +124,8 @@ class FlexStorage extends Wire {
 			$result = $operation();
 			if($own) {
 				$db->commit();
+			} else if($coreSavepoints) {
+				if(!$db->savepointRelease($point)) throw new WireException($this->_('Unable to release the Flex savepoint'));
 			} else {
 				$db->exec("RELEASE SAVEPOINT $point");
 			}
@@ -87,6 +134,8 @@ class FlexStorage extends Wire {
 			if($db->inTransaction()) {
 				if($own) {
 					$db->rollBack();
+				} else if($coreSavepoints) {
+					$db->savepointRollback($point); // Core also releases the savepoint
 				} else {
 					$db->exec("ROLLBACK TO SAVEPOINT $point");
 					$db->exec("RELEASE SAVEPOINT $point");
@@ -97,7 +146,7 @@ class FlexStorage extends Wire {
 	}
 
 	/**
-	 * Require an InnoDB table for atomic structured field persistence.
+	 * Require a transactional table for atomic structured field persistence.
 	 *
 	 * @param Field $field Owning Flex field.
 	 * @return void
@@ -106,7 +155,9 @@ class FlexStorage extends Wire {
 	public function requireTransactional(Field $field): void {
 		$this->requireRowSchema();
 		$db = $this->wire()->database;
-		$transactional = $db->supportsTransaction($field->table);
+		$this->requireSupportedDatabase();
+		$embeddedOrPg = $this->isSQLite() || $this->isPostgreSQL();
+		$transactional = $db->supportsTransaction($field->table) && (!$embeddedOrPg || $db->tableExists($field->table));
 		// Core 3.0.259 reads only lowercase 'engine', although PDO normally
 		// returns 'Engine'. Keep the pre-dialect InnoDB check exact.
 		if(!$transactional && !method_exists($db, 'dialect')) {
@@ -115,7 +166,9 @@ class FlexStorage extends Wire {
 			$transactional = strcasecmp((string) $query->fetchColumn(), 'InnoDB') === 0;
 		}
 		if(!$transactional) {
-			throw new WireException($this->_('Structured Flex values require an InnoDB field table'));
+			throw new WireException($embeddedOrPg
+				? $this->_('The Flex field table is missing')
+				: $this->_('Structured Flex values require an InnoDB field table'));
 		}
 	}
 
@@ -128,10 +181,7 @@ class FlexStorage extends Wire {
 	 * @return array
 	 */
 	public function persisted(Page $page, Field $field, bool $lock = false): array {
-		$table = $this->wire()->database->escapeTable($field->table);
-		$query = $this->wire()->database->prepare("SELECT data FROM `$table` WHERE pages_id=:page" . ($lock ? ' FOR UPDATE' : ''));
-		$query->execute(['page' => $page->id]);
-		$data = $query->fetchColumn();
+		$data = $this->readDocument($page, $field, $lock);
 		if($data === false || $data === '') {
 			return [];
 		}
@@ -144,13 +194,32 @@ class FlexStorage extends Wire {
 
 	/** Read exact stored JSON shape, optionally locking the field row in the caller’s transaction. @internal */
 	public function document(Page $page, Field $field, bool $lock = false): \stdClass {
-		$table = $this->wire()->database->escapeTable($field->table);
-		$q = $this->wire()->database->prepare("SELECT data FROM `$table` WHERE pages_id=:page" . ($lock ? ' FOR UPDATE' : ''));
-		$q->execute(['page' => $page->id]);
-		$json = $q->fetchColumn();
+		$json = $this->readDocument($page, $field, $lock);
 		$document = json_decode($json === false || $json === '' ? '{}' : $json, false, FlexPath::JSON_DEPTH, JSON_THROW_ON_ERROR);
 		if(!$document instanceof \stdClass) throw new WireException('Stored Flex data must be a JSON object');
 		return $document;
+	}
+
+	/** Fetch the canonical bytes and serialize concurrent first writes on PostgreSQL. */
+	private function readDocument(Page $page, Field $field, bool $lock): string|false {
+		$db = $this->wire()->database;
+		$table = $db->escapeTable($field->table);
+		$query = $db->prepare("SELECT data FROM `$table` WHERE pages_id=:page" . $this->lockSuffix($lock));
+		$args = ['page' => $page->id];
+		$query->execute($args);
+		$data = $query->fetchColumn();
+		$query->closeCursor();
+		if($data === false && $lock && $this->isPostgreSQL()) {
+			// FOR UPDATE on a missing field row holds no lock. Use the existing owner
+			// row to serialize first inserts; another writer may have inserted while we waited.
+			$owner = $db->prepare('SELECT id FROM pages WHERE id=:page FOR UPDATE');
+			$owner->execute($args);
+			$owner->closeCursor();
+			$query->execute($args);
+			$data = $query->fetchColumn();
+			$query->closeCursor();
+		}
+		return $data;
 	}
 
 	/**

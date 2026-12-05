@@ -355,14 +355,13 @@ if(!isset($same, $assert, $throws)) {
 
 		$snapshotTable = 'fieldtype_flex_rows_test_' . bin2hex(random_bytes(4));
 		$db = $wire->database;
-		$db->exec("RENAME TABLE fieldtype_flex_rows TO $snapshotTable");
+		$db->exec("ALTER TABLE fieldtype_flex_rows RENAME TO $snapshotTable");
 		try {
-			$db->exec("CREATE TABLE fieldtype_flex_rows LIKE $snapshotTable");
-			$db->exec('ALTER TABLE fieldtype_flex_rows DROP KEY row_identity, DROP KEY schema_owner, DROP KEY parent_owner, DROP schema_path, DROP schema_key, DROP row_key, DROP parent_row_key');
+			$db->exec('CREATE TABLE fieldtype_flex_rows (pages_id INT NOT NULL)');
 			$throws(fn() => $type->storage()->requireRowSchema(), 'invalid projection schema blocks indexed queries and writes');
 		} finally {
-			$db->exec('DROP TABLE fieldtype_flex_rows');
-			$db->exec("RENAME TABLE $snapshotTable TO fieldtype_flex_rows");
+			$db->exec('DROP TABLE IF EXISTS fieldtype_flex_rows');
+			$db->exec("ALTER TABLE $snapshotTable RENAME TO fieldtype_flex_rows");
 		}
 
 		$limited = clone $field;

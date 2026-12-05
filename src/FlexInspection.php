@@ -199,21 +199,28 @@ final class FlexInspection {
 
 	public function status(): array {
 		$wire = $this->type->wire(); $db = $wire->database;
+		$sqlite = $this->type->storage()->isSQLite();
+		$pgsql = $this->type->storage()->isPostgreSQL();
+		$mysql = !$sqlite && !$pgsql;
 		$result = ['operation' => 'status', 'moduleVersion' => FieldtypeFlex::getModuleInfo()['version'], 'processWireVersion' => $wire->config->version,
 			'phpVersion' => PHP_VERSION, 'databaseVersion' => $db->getAttribute(\PDO::ATTR_SERVER_VERSION),
 			'nativeCli' => interface_exists(CliModule::class), 'tables' => [], 'mediaStates' => null, 'expiredTemporary' => null,
-			'cleanupCursor' => null, 'tableValidation' => 'required columns and InnoDB engine; index definitions not audited', 'lastCleanup' => 'unknown', 'success' => true];
+			'cleanupCursor' => null, 'tableValidation' => ($mysql ? 'required columns and InnoDB engine; index definitions not audited' : 'required columns; index definitions not audited'), 'lastCleanup' => 'unknown', 'success' => true];
 		$required = [
 			'fieldtype_flex_rows' => ['fields_id','pages_id','set_key','set_name','row_id','row_type','schema_path','schema_key','row_key','parent_row_key','ordinal','data'],
 			'fieldtype_flex_assets' => ['asset_id','fields_id','pages_id','address','basename','state','draft','expires','data'],
 		];
+		if($sqlite) $required['fieldtype_flex_receipts'] = ['token'];
 		foreach($required as $table => $columns) {
 			try {
 				$present = $db->getColumns($table); $missing = array_values(array_diff($columns, $present));
-				$q = $db->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=:name'); $q->execute(['name' => $table]);
-				$engine = $q->fetchColumn();
+				$engine = $pgsql ? 'PostgreSQL' : 'SQLite';
+				if($mysql) {
+					$q = $db->prepare('SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME=:name'); $q->execute(['name' => $table]);
+					$engine = $q->fetchColumn();
+				}
 				$result['tables'][$table] = ['available' => true, 'missingColumns' => $missing, 'engine' => $engine];
-				if($missing || strcasecmp((string) $engine, 'InnoDB') !== 0) $result['success'] = false;
+				if($missing || ($mysql && strcasecmp((string) $engine, 'InnoDB') !== 0)) $result['success'] = false;
 			} catch(\Throwable $e) { $result['tables'][$table] = ['available' => false]; $result['success'] = false; }
 		}
 		if($result['tables']['fieldtype_flex_assets']['available'] && !$result['tables']['fieldtype_flex_assets']['missingColumns']) {

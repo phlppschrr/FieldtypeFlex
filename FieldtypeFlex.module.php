@@ -1291,19 +1291,17 @@ class FieldtypeFlex extends Fieldtype implements ConfigurableModule, FieldtypeHa
 	}
 
 	/**
-	 * Describe canonical JSON storage on MySQL or MariaDB.
+	 * Describe canonical JSON storage using ProcessWire’s SQL dialect.
 	 *
 	 * @param Field $field Owning Flex field.
 	 * @return array
 	 */
 	public function getDatabaseSchema(Field $field) {
-		if($this->wire()->config->dbType && $this->wire()->config->dbType !== 'mysql') {
-			throw new WireException($this->_('FieldtypeFlex currently requires MySQL or MariaDB'));
-		}
+		$this->storage()->requireSupportedDatabase();
 		$schema = parent::getDatabaseSchema($field);
 		$schema['xtra']['append'] = 'ENGINE=InnoDB DEFAULT CHARSET=' . $this->wire()->config->dbCharset;
 		$schema['xtra']['all'] = false;
-		$schema['data'] = 'JSON NOT NULL';
+		$schema['data'] = $this->storage()->isSQLite() ? 'TEXT NOT NULL CHECK (json_valid(data))' : 'JSON NOT NULL';
 		$schema['search'] = 'LONGTEXT NOT NULL';
 		unset($schema['keys']['data']);
 		return $schema;

@@ -275,9 +275,9 @@ $throws(fn() => $wire->pages->findIDs("id=$id, sort={$f->name}.gallery.credit, i
 $page = $wire->pages->getFresh($id); $page->of(false);
 $file = $page->get($f->name)->gallery->first(); $saved = $type->storage()->persisted($page, $f);
 $trigger = 'flex_metadata_failure_' . bin2hex(random_bytes(3));
-$wire->database->exec("CREATE TRIGGER $trigger BEFORE UPDATE ON `{$f->table}` FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='metadata fixture failure'");
+$dropFailure = flexTestFailWrite($wire->database, $trigger, 'UPDATE', $f->table, 'metadata fixture failure');
 try { $file->credit = 'SQL pending'; $throws(fn() => $file->save(), 'failed SQL metadata save rejects change', \PDOException::class); }
-finally { $wire->database->exec("DROP TRIGGER $trigger"); }
+finally { $dropFailure(); }
 $same($saved, $type->storage()->persisted($page, $f), 'failed SQL metadata save retains canonical data');
 $same($originalHash, hash_file('sha256', $file->filename()), 'failed SQL metadata save retains original bytes');
 

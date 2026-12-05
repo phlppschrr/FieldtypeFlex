@@ -152,7 +152,7 @@ $withGalleries = $pages->find('content.blocks.gallery.count>1');
 
 ## Installation
 
-**Requirements:** ProcessWire 3.0.259+, PHP 8.1+, MySQL 8.0+ or MariaDB 10.11+ (InnoDB).
+**Requirements:** PHP 8.1+. MySQL 8.0+ or MariaDB 10.11+ (InnoDB) need ProcessWire 3.0.259+. SQLite 3.35+ (`pdo_sqlite`) and PostgreSQL 16+ (`pdo_pgsql`) need ProcessWire 3.0.278+. Both use ProcessWire’s experimental database drivers. See [SQLite operations](docs/architecture.md#sqlite-operations) before deploying.
 
 1. Download the ZIP for your version from [GitHub Tags](https://github.com/phlppschrr/FieldtypeFlex/tags), unpack it, and copy its contents to `/site/modules/FieldtypeFlex/`.
 2. In ProcessWire Admin, go to **Modules → Refresh** and install **FieldtypeFlex**.
@@ -172,7 +172,6 @@ Bundled German, French, and Spanish admin translations can be installed from the
 
 The following ProcessWire features are not supported:
 
-- SQLite and PostgreSQL databases.
 - Native ProcessWire page-version save/restore.
 - Automatic backlink discovery (`$page->links()`) and direct Fieldtype conversion to or from other Fieldtypes.
 - Compound or table-backed fields (`Repeater`, `RepeaterMatrix`, `PageTable`, `Password`, or nested `Flex`) as Flex properties — though Flex fields work inside native Repeaters.

@@ -32,5 +32,5 @@ try {
 	$stored = $db->query('SELECT data FROM flex_json_comparison')->fetchColumn();
 	$sameJson($document, $stored, 'database JSON roundtrip retains nested Rows, media, unknown values and object/list shapes');
 } finally {
-	$db->exec('DROP TEMPORARY TABLE flex_json_comparison');
+	$db->exec('DROP TABLE flex_json_comparison');
 }

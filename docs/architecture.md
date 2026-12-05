@@ -132,7 +132,7 @@ outside the declared property API. Empty retained row envelopes contribute no
 content through identity/type metadata alone; native required validation of
 declared editor leaves remains independent.
 
-A separate InnoDB row projection supports typed row selectors and counts. Whole-field search uses flattened property values, not schema names, row IDs or row type markers. Projection updates and canonical JSON saves share the field transaction or savepoint. Normal writes, metadata saves, raw maintenance and clones update projections automatically; native deletion and emptying remove them. Both `deletePageField()` and inherited `emptyPageField()` use the transactional `emptyPageFieldTable()` override. `FlexStorage::rebuildRows()` remains an internal repair/migration tool, outside the supported API. The projection is not a second source of truth. It contains only rows whose own
+A separate transactional row projection supports typed row selectors and counts. Whole-field search uses flattened property values, not schema names, row IDs or row type markers. Projection updates and canonical JSON saves share the field transaction or savepoint. Normal writes, metadata saves, raw maintenance and clones update projections automatically; native deletion and emptying remove them. Both `deletePageField()` and inherited `emptyPageField()` use the transactional `emptyPageFieldTable()` override. `FlexStorage::rebuildRows()` remains an internal repair/migration tool, outside the supported API. The projection is not a second source of truth. It contains only rows whose own
 state and every ancestor state are visible. The raw walker still validates and
 visits every row for budgets, maintenance and media. Whole-field search skips hidden
 subtrees. Filtering at projection derivation keeps existing correlated SQL,
@@ -172,8 +172,9 @@ supported-type list and delegates its predicate to PageFinder. Target inclusion,
 static reference restrictions and negative/blank semantics follow native custom
 Page-field traversal. Target IDs are materialized without a discovery limit,
 converted to integer literals like core and tested in owner-correlated EXISTS
-predicates. Multiple references expand through JSON_TABLE; single references use
-a numeric JSON expression. There is no added schema or reference projection.
+predicates. Multiple references expand through `JSON_TABLE` (MySQL/MariaDB),
+`json_each` (SQLite), or `jsonb_array_elements` (PostgreSQL). Single references
+use a numeric JSON expression. There is no added schema or reference projection.
 Native target indexes remain available, while Flex JSON relationship lookup can
 scan candidate owners. Discovery adds native target descriptors only at the root,
 without recursive Fieldtype discovery. Unsupported negation/grouping, target
@@ -263,11 +264,35 @@ the normal conservative collector. No canonical-envelope change is required.
 
 ## Resource and compatibility limits
 
-Supported databases are MySQL 8.0+ and MariaDB 10.11+ with InnoDB. Flex requires ProcessWire 3.0.259+ and PHP 8.1+. Query support uses MySQL/MariaDB JSON functions.
+Flex requires PHP 8.1+. MySQL 8.0+ and MariaDB 10.11+ need InnoDB and ProcessWire 3.0.259+. SQLite 3.35+ (`pdo_sqlite`) and PostgreSQL 16+ (`pdo_pgsql`) need ProcessWire 3.0.278+ and its corresponding dialect. PostgreSQL uses the existing media staging path with its own writer connection; only SQLite needs the staging sidecar. Flex keeps its JSON format and reuses the Core SQL translator where possible.
 
 Database JSON nesting limits apply to the entire value, not just repeatable levels. MariaDB accepts up to 32 JSON levels and MySQL up to 100; nested repeatables, media and language values consume these levels differently. The effective depth is schema-dependent. Flex also enforces configurable row-count, byte-size and optional depth budgets, and refuses incomplete PageEdit posts before saving.
 
-Definitions that use Fieldtype-specific persistence, arbitrary JSON paths, Page-reference traversal from rows or across additional hops, sorting repeated values and native page-version restore need additional explicit integration before they can be supported. SQLite and PostgreSQL are not supported.
+Definitions that use Fieldtype-specific persistence, arbitrary JSON paths, Page-reference traversal from rows or across additional hops, sorting repeated values and native page-version restore need additional explicit integration before they can be supported.
+
+### SQLite operations
+
+SQLite is a ProcessWire site configuration, not a separate Flex setting. It
+permits only one writer at a time; use ProcessWire’s database transaction API,
+rather than starting a transaction on raw PDO. Keep the database on local
+storage protected from web access. Changing an existing site’s database engine
+is not part of this module’s installation or upgrade.
+
+SQLite’s Core translator uses SQLite collation and pattern-matching rules.
+Text matching, especially case and accents in LIKE and word selectors, need
+not return exactly the same results as a MySQL or MariaDB collation.
+
+Flex keeps canonical media ownership in ProcessWire’s database. When native
+staging must outlive a caller’s rollback, only the staging mutations are
+recorded in an adjacent `<dbFile>.flex-staging.sqlite` journal before writing
+files. The site transaction records which mutations it applied. If the
+transaction is lost, Flex recovers the staged ownership before allowing new
+reservations or cleaning files. Ordinary staging needs no second SQLite file.
+
+To back up or restore a SQLite site with Flex media, quiesce application writes
+and snapshot the ProcessWire database, the adjacent Flex media staging journal
+if present, and `site/assets/files` together. Do not copy a live SQLite database
+file in isolation from outstanding WAL data or Flex media.
 
 ## Automatic media work
 

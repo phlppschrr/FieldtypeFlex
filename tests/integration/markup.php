@@ -61,8 +61,11 @@ $before = $value->rawArray();
 $page->save($name);
 $stored = $type->storage()->persisted($page, $f);
 $same($asleep, $stored['body'], 'Flex storage matches native Textarea bytes');
-// Native backlink discovery must not be confused with HTML URL/link transforms.
-$same([$id], array_values($second->links('id=' . $id, $native->name)->explode('id')), 'native Page links discovers the saved HTML Textarea reference');
+// PostgreSQL's native fulltext index skips HTML attributes. MarkupQA looks up
+// backlink candidates by the number in data-pwid, before confirming stored HTML.
+$nativeLinkIds = $wire->pages->findIDs("id=$id, {$native->name}~={$second->id}", ['cache' => false]);
+if(!$type->storage()->isPostgreSQL()) $same([$id], $nativeLinkIds, 'native Textarea indexes the saved link ID');
+$same($nativeLinkIds, array_values($second->links('id=' . $id, $native->name)->explode('id')), 'native Page links follows the Textarea backlink candidate search');
 // The supported core pins differ: 3.0.259 scans all explicitly named fields,
 // while the newer core restricts candidates to FieldtypeTextarea (and subclasses).
 $explicitBacklinks = $wire->config->version === '3.0.259' ? [$id] : [];
@@ -71,7 +74,7 @@ $page->set($native->name, ''); $page->save($native->name);
 $same([], array_values($second->links('id=' . $id)->explode('id')), 'automatic native backlink discovery does not register Flex fields');
 $page->set($native->name, $input); $page->save($native->name);
 $nativeQa = new MarkupQA($page, $native);
-$same([$id], array_values($nativeQa->findLinks($second, [$native->name])->explode('id')), 'native MarkupQA discovers the Textarea backlink');
+$same($nativeLinkIds, array_values($nativeQa->findLinks($second, [$native->name])->explode('id')), 'native MarkupQA follows the Textarea backlink candidate search');
 $flexQa = new MarkupQA($page, $f);
 $same([$id], array_values($flexQa->findLinks($second, [$name])->explode('id')), 'explicit native MarkupQA can discover searchable root HTML in a Flex field');
 $backlinkField = $createField('flex_markup_backlinks', [

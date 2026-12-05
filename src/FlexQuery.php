@@ -1,6 +1,6 @@
 <?php namespace ProcessWire;
 
-/** MySQL/MariaDB JSON selector adapter. Names and operators are validated, values are bound. */
+/** JSON selector adapter. Names and operators are validated, values are bound. */
 class FlexQuery extends Wire {
 	private FieldtypeFlex $type;
 	private int $rowAlias = 0;
@@ -70,6 +70,16 @@ class FlexQuery extends Wire {
 		return implode('.', array_merge($path, $rest));
 	}
 
+	/** SQLite json_extract() already decodes scalar strings, including literal double quotes. */
+	private function jsonText(string $json): string {
+		return $this->type->storage()->isSQLite() ? "CAST($json AS TEXT)" : "JSON_UNQUOTE($json)";
+	}
+
+	/** Definitions can change without rewriting stored values; validate syntax and range before casting. */
+	private function pgCheckedCast(string $text, string $type): string {
+		return "(CASE WHEN pg_input_is_valid($text, '$type') THEN ($text)::$type END)";
+	}
+
 	private function expression(Field $field, string $table, string $name, array $def): array {
 		$table = $this->wire()->database->escapeTable($table);
 		$name = str_replace('.', '"."', $def['jsonPath'] ?? $name);
@@ -78,22 +88,30 @@ class FlexQuery extends Wire {
 			$language = $this->wire()->user->language ?: $this->wire()->languages->getDefault();
 			$path .= '."' . $language->id . '"';
 		}
-		$json = "JSON_EXTRACT(`$table`.`data`, " . $this->wire()->database->quote($path) . ')';
-		$text = "COALESCE(NULLIF(JSON_UNQUOTE($json), 'null'), '')";
+		$path = $this->wire()->database->quote($path);
+		$json = "JSON_EXTRACT(`$table`.`data`, $path)";
+		$text = "COALESCE(NULLIF(" . $this->jsonText($json) . ", 'null'), '')";
 		if($def['languages'] && !$language->isDefault() && !(int) $def['input']->langBlankInherit) {
 			$defaultPath = '$."' . $name . '"."' . $this->wire()->languages->getDefault()->id . '"';
-			$fallback = "JSON_UNQUOTE(JSON_EXTRACT(`$table`.`data`, " . $this->wire()->database->quote($defaultPath) . '))';
+			$fallback = $this->jsonText("JSON_EXTRACT(`$table`.`data`, " . $this->wire()->database->quote($defaultPath) . ')');
 			$text = "COALESCE(NULLIF($text, ''), $fallback, '')";
 		}
 		$typed = $text;
 		if(in_array($def['kind'], ['integer', 'float'], true)) {
-			$typed = "CAST(NULLIF($text, '') AS DECIMAL(65, 15))";
+			if($this->type->storage()->isPostgreSQL()) {
+				// PostgreSQL accepts numeric NaN, but it is not a sortable Flex number.
+				$typed = "NULLIF(" . $this->pgCheckedCast($text, 'numeric(65, 15)') . ", 'NaN'::numeric)";
+			} else {
+				$typed = "CAST(NULLIF($text, '') AS DECIMAL(65, 15))";
+			}
 		} else if($def['kind'] === 'date') {
 			$typed = "NULLIF($text, '')";
 		} else if($def['kind'] === 'page' && !$def['multiple']) {
-			$typed = "CAST($text AS UNSIGNED)";
+			$typed = $this->type->storage()->isPostgreSQL()
+				? "(CASE WHEN $text IN ('', 'false') THEN 0 ELSE " . $this->pgCheckedCast($text, 'bigint') . " END)"
+				: "CAST($text AS UNSIGNED)";
 		}
-		return [$json, $text, $typed];
+		return [$json, $text, $typed, $path];
 	}
 
 	/**
@@ -157,7 +175,14 @@ class FlexQuery extends Wire {
 		}
 		if($subfield === 'data') {
 			$table = $this->wire()->database->escapeTable($table);
-			$expression = "COALESCE(`$table`.`search`, '')";
+			// A missing LEFT JOIN row is NULL; nonblank comparisons retain the column collation.
+			$expression = "`$table`.`search`";
+			if($value === '') {
+				$expression = "COALESCE($expression, '')";
+			} else if($this->type->storage()->isSQLite() && ($operator === '=' || $operator === '!=')) {
+				$collation = $this->wire()->database->dialect()->compareCollation($value);
+				if($collation !== '') $expression .= " COLLATE $collation";
+			}
 			if($value === '' && $operator === '=') {
 				$query->set('joinType', 'leftjoin');
 			}
@@ -231,8 +256,13 @@ class FlexQuery extends Wire {
 		}
 		$input = $def['input'];
 		$pf = $query->pageFinder;
-		// Mirror FieldtypePage::getMatchQueryCustom(), including its include=all default.
-		$include = !$pf ? 'hidden' : (empty($pf->getOptions()['findAll']) ? 'all' : ($pf->includeMode ?: 'hidden'));
+		$include = 'hidden';
+		if($pf) {
+			$all = !empty($pf->getOptions()['findAll']);
+			// FieldtypePage corrected its inverted findAll check in 3.0.276 (fe1d7ba).
+			if(version_compare($this->wire()->config->version, '3.0.276', '<')) $all = !$all;
+			$include = $all ? 'all' : ($pf->includeMode ?: 'hidden');
+		}
 		$configured = (string) ($input->findPagesSelector ?: $input->findPagesSelect);
 		if(str_contains($configured, 'page.')) {
 			$configured = preg_replace('/\bpage\.[a-zA-Z0-9_]+\s*[=!]+\s*[^,]*,?/', '', $configured);
@@ -260,10 +290,19 @@ class FlexQuery extends Wire {
 		$ids = implode(',', array_map('intval', $matches));
 		$predicate = '1=0';
 		if($ids !== '') {
-			[$json, , $typed] = $this->expression($query->field, 'flex_reference', $property, $def);
-			$member = $def['multiple']
-				? "EXISTS (SELECT 1 FROM JSON_TABLE(COALESCE($json, '[]'), '$[*]' COLUMNS(id INT UNSIGNED PATH '$')) AS flex_reference_id WHERE flex_reference_id.id IN($ids))"
-				: "$typed IN($ids)";
+			[$json, , $typed, $pathKey] = $this->expression($query->field, 'flex_reference', $property, $def);
+			$member = "$typed IN($ids)";
+			if($def['multiple']) {
+				if($this->type->storage()->isSQLite()) {
+					$member = "EXISTS (SELECT 1 FROM json_each(flex_reference.data, $pathKey) AS ref WHERE typeof(ref.key)='integer' AND ref.type='integer' AND ref.value IN($ids))";
+				} else if($this->type->storage()->isPostgreSQL()) {
+					// PostgreSQL 16 has no JSON_TABLE. Examine only numeric values in a JSON array.
+					$member = "EXISTS (SELECT 1 FROM jsonb_array_elements(CASE WHEN jsonb_typeof($json)='array' THEN $json ELSE '[]' END) AS ref(value) " .
+						"WHERE (CASE WHEN jsonb_typeof(ref.value)='number' THEN CAST(ref.value AS DECIMAL) END) IN($ids))";
+				} else {
+					$member = "EXISTS (SELECT 1 FROM JSON_TABLE(COALESCE($json, '[]'), '$[*]' COLUMNS(id INT UNSIGNED PATH '$')) AS flex_reference_id WHERE flex_reference_id.id IN($ids))";
+				}
+			}
 			$table = $this->wire()->database->escapeTable($query->field->table);
 			$predicate = "EXISTS (SELECT 1 FROM `$table` AS flex_reference WHERE flex_reference.pages_id=pages.id AND $member)";
 		}
@@ -276,7 +315,7 @@ class FlexQuery extends Wire {
 		if($value === '' && in_array($operator, ['=', '!='], true)) {
 			$empty = $def['multiple'] ? "($json IS NULL OR JSON_LENGTH($json)=0)" : "($text='')";
 			if($def['kind'] === 'page' && !$def['multiple']) {
-				$empty = "($text='' OR $text='0')";
+				$empty = "($text IN ('', '0', 'false'))";
 			}
 			return $operator === '=' ? $empty : "NOT $empty";
 		}
@@ -378,7 +417,7 @@ class FlexQuery extends Wire {
 		}
 		[$json, $text, $typed] = $this->expression($query->field, $alias, $name, $def);
 		if($operator === '!=' && $value !== '') {
-			return 'NOT COALESCE((' . $this->scalarPredicate($query, $json, $text, $typed, $def, '=', $value) . '),0)';
+			return 'NOT COALESCE((' . $this->scalarPredicate($query, $json, $text, $typed, $def, '=', $value) . '),FALSE)';
 		}
 		return $this->scalarPredicate($query, $json, $text, $typed, $def, $operator, $value);
 	}
@@ -541,7 +580,12 @@ class FlexQuery extends Wire {
 			}
 			if($value !== '') {
 				$key = $query->bindValueGetKey($value);
-				$from .= " AND $alias.row_type=$key";
+				// Type identifiers are exact keys, not editor-facing case-insensitive text.
+				$column = "$alias.row_type";
+				if($this->type->storage()->isSQLite()) $column .= ' COLLATE BINARY';
+				// A cast keeps the PostgreSQL dialect from folding the comparison as column text.
+				if($this->type->storage()->isPostgreSQL()) $column = "CAST($column AS CHAR)";
+				$from .= " AND $column=$key";
 			}
 			$negate = $value === '' ? $operator === '=' : $operator === '!=';
 			return ($negate ? 'NOT ' : '') . "EXISTS (SELECT 1 $from)";
@@ -601,6 +645,11 @@ class FlexQuery extends Wire {
 		$this->assertOperator($operator, $allowed);
 		if(in_array($operator, self::NUMBER_OPERATORS, true)) {
 			$key = $query->bindValueGetKey($value);
+			// PDO binds fractional values as text. Aggregates have no SQLite affinity and PostgreSQL integer columns reject fractional binds.
+			if(is_float($value)) {
+				if($this->type->storage()->isSQLite()) $key = "CAST($key AS REAL)";
+				if($this->type->storage()->isPostgreSQL()) $key = "CAST($key AS DECIMAL)";
+			}
 			return "$expression $operator $key";
 		}
 		if($operator === '~=' || $operator === '~|=') {
@@ -640,7 +689,12 @@ class FlexQuery extends Wire {
 	 */
 	public function sort(Field $field, $query, string $table, string $subfield, bool $desc) {
 		if($subfield === 'data') {
-			return '`' . $this->wire()->database->escapeTable($table) . '`.`search` ' . ($desc ? 'DESC' : 'ASC');
+			$order = '`' . $this->wire()->database->escapeTable($table) . '`.`search`';
+			if($this->type->storage()->isSQLite()) {
+				$collation = $this->wire()->database->dialect()->sortCollation();
+				if($collation !== '') $order .= " COLLATE $collation";
+			}
+			return $order . ($desc ? ' DESC' : ' ASC');
 		}
 		$defs = $this->type->getDefinitions($field);
 		[$leafSchema, $parts] = $this->peelObjects($defs, explode('.', $subfield), true);
@@ -665,6 +719,8 @@ class FlexQuery extends Wire {
 			throw new PageFinderSyntaxException($this->_('Sorting multi-selection Flex properties is ambiguous'));
 		}
 		[, , $typed] = $this->expression($field, $table, $subfield, $def);
+		// PageFinder groups by pages.id. The joined Flex table has at most one value per page.
+		if($this->type->storage()->isPostgreSQL()) $typed = "any_value($typed)";
 		return $typed . ($desc ? ' DESC' : ' ASC');
 	}
 

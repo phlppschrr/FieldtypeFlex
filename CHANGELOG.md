@@ -1,5 +1,17 @@
 # Changelog
 
+## WIP
+
+### Added
+
+- Support ProcessWire’s experimental PostgreSQL backend on ProcessWire 3.0.278+, including Flex selectors, Rows, Tables, and media.
+- Support ProcessWire’s experimental SQLite backend on ProcessWire 3.0.278+, including Flex selectors, Rows, Tables, and media.
+
+### Fixed
+
+- Prevent stale nonnumeric Flex values from aborting PostgreSQL numeric selectors and sorting after a property type change.
+- Prevent stale text from aborting PostgreSQL selectors and sorting for single Page references after a property type change.
+
 ## 1.0.0 - 2026-12-04
 
 First stable release. For changes since 0.7.0, see the beta entries below. If you are upgrading from 0.7.0, update any custom `rowTitle` definitions to the brace syntax documented under beta.1.

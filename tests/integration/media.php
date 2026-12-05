@@ -158,11 +158,15 @@ $same([$second->id, $id], $wire->pages->findIDs("id=$ids, sort=$mediaName.hero.c
 $same('number', $type->getSelectorInfo($media)['subfields']['hero.count']['input'], 'media count exposed to selector discovery');
 $manifestProperty = (new \ReflectionClass($type->media()))->getProperty('manifest');
 $manifestProperty->setValue($type->media(), []);
+$mysql = !$type->storage()->isSQLite() && !$type->storage()->isPostgreSQL();
 $pdo = $wire->database->pdo('writer');
-$selectsBefore = (int) $pdo->query("SHOW SESSION STATUS LIKE 'Com_select'")->fetchColumn(1);
+if($mysql) $selectsBefore = (int) $pdo->query("SHOW SESSION STATUS LIKE 'Com_select'")->fetchColumn(1);
 $hydrated = new FlexValue($page, $media, $value->definitions(), $value->rawArray());
-$selectsAfter = (int) $pdo->query("SHOW SESSION STATUS LIKE 'Com_select'")->fetchColumn(1);
-$assert($selectsAfter-$selectsBefore <= 2, 'multi-row media hydration batches ownership reads instead of querying each file');
+if($mysql) {
+	$selectsAfter = (int) $pdo->query("SHOW SESSION STATUS LIKE 'Com_select'")->fetchColumn(1);
+	$assert($selectsAfter-$selectsBefore <= 2, 'multi-row media hydration batches ownership reads instead of querying each file');
+}
+$same($value->slides->last()->photo->first()->assetId(), $hydrated->slides->last()->photo->first()->assetId(), 'hydration retains the copied media identity');
 $pictures = $value->slides->first()->photo;
 $original = $pictures->first();
 $originalId = $original->assetId();
@@ -401,7 +405,7 @@ $oldImage = $value->hero->first();
 $oldPath = $oldImage->filename();
 $oldHash = hash_file('sha256', $oldPath);
 $triggerName = 'flex_media_failure_' . bin2hex(random_bytes(3));
-$wire->database->exec("CREATE TRIGGER $triggerName BEFORE UPDATE ON fieldtype_flex_assets FOR EACH ROW BEGIN IF NEW.fields_id=" . (int) $media->id . " THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='fixture asset failure'; END IF; END");
+$dropFailure = flexTestFailWrite($wire->database, $triggerName, 'UPDATE', 'fieldtype_flex_assets', 'fixture asset failure', "NEW.fields_id=" . (int) $media->id);
 try {
 	$type->media()->transform($oldImage, 'resize', ['width' => 17]);
 	$assert(is_file($oldPath) && hash_file('sha256', $oldPath) === $oldHash, 'image dialog resize stages bytes and retains committed original before SQL');
@@ -409,7 +413,7 @@ try {
 	$same($before, $wire->pages->getFresh($id)->getUnformatted($mediaName)->rawArray(), 'failed image save restores canonical metadata');
 	$same($oldHash, hash_file('sha256', $oldPath), 'failed image save preserves original bytes');
 } finally {
-	$wire->database->exec("DROP TRIGGER $triggerName");
+	$dropFailure();
 }
 $page = $wire->pages->getFresh($id);
 $page->of(false);

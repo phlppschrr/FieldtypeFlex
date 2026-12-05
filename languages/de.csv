@@ -12,7 +12,6 @@ This Flex field changed before the save completed. Reload before saving.,Dieses 
 Unable to save canonical Flex value,Der kanonische Flex-Wert konnte nicht gespeichert werden,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,7a212d3035e58416afdcde36889b7e77
 An existing Flex row cannot change type,Der Typ einer vorhandenen Flex-Zeile kann nicht geändert werden,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,27437bd02f4b8a2813efaf63dd956f9a
 Remove saved Flex fields before uninstalling FieldtypeFlex,Entfernen Sie gespeicherte Flex-Felder vor der Deinstallation von FieldtypeFlex,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,44c596edf843b647e95d2596c90de641
-FieldtypeFlex currently requires MySQL or MariaDB,FieldtypeFlex benötigt derzeit MySQL oder MariaDB,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,195814c6577f453497902c77cb1b1366
 Inline JSON definition,Inline-JSON-Definition,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,f64d78e1f8db3cd2845b3257d66038a2
 Hide outer field label,Äußere Feldbeschriftung ausblenden,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,0a0411c4b5ea78a187bdd1a96c8d55ec
 Display the child inputs without the Flex heading.,Untergeordnete Eingaben ohne Flex-Überschrift anzeigen.,,site/modules/FieldtypeFlex/FieldtypeFlex.module.php,cb9449da92c2d4bf85b36b07ca267aa5
@@ -445,3 +444,8 @@ Invalid Flex value,Ungültiger Flex-Wert,,site/modules/FieldtypeFlex/src/FlexPag
 Unknown Flex option,Unbekannte Flex-Option,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,8db40582b27babe01c4f1ce075ac17a2
 Invalid email address or URL,Ungültige E-Mail-Adresse oder URL,,site/modules/FieldtypeFlex/src/FlexPagesTransfer.php,1febb82de1b1495234fbc4981a2f7ba8
 Unable to download the Flex media original.,Das Flex-Original konnte nicht heruntergeladen werden.,,site/modules/FieldtypeFlex/src/FlexPagesMedia.php,729c0b41e0dfffc591f1015b7e34b178
+A Flex locking read requires an active write transaction,Ein sperrender Flex-Lesezugriff benötigt eine aktive Schreibtransaktion,,site/modules/FieldtypeFlex/src/FlexStorage.php,94bc18eb6b5477433f7af3b630fa7327
+"FieldtypeFlex requires MySQL, MariaDB, SQLite or PostgreSQL","FieldtypeFlex benötigt MySQL, MariaDB, SQLite oder PostgreSQL",,site/modules/FieldtypeFlex/src/FlexStorage.php,4ef8e78d4f9e4abe985429f1517fada7
+FieldtypeFlex on SQLite or PostgreSQL requires ProcessWire 3.0.278 or newer,FieldtypeFlex mit SQLite oder PostgreSQL benötigt ProcessWire 3.0.278 oder neuer,,site/modules/FieldtypeFlex/src/FlexStorage.php,46644f4d5d73858bd5c1b9b116398814
+Unable to release the Flex savepoint,Der Flex-Sicherungspunkt konnte nicht freigegeben werden,,site/modules/FieldtypeFlex/src/FlexStorage.php,897e19c20dd39e8105da43d2368d957c
+The Flex field table is missing,Die Tabelle des Flex-Felds fehlt,,site/modules/FieldtypeFlex/src/FlexStorage.php,35108e82847d2ea49a93b2a75013ee6a
